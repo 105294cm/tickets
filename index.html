@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>2027 華航票價追蹤</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f6f8fb;--panel:#fff;--ink:#14213d;--soft:#55627a;--line:#d8dfe9;--pin:#b3174f;--pin-ink:#fff;--line-mark:#2370cd;
+--c1:#0e3d7e;--c2:#2370cd;--c3:#84b9f3;--c4:#b6d5f8;--c5:#e4effc;--t1:#fff;--t2:#fff;--t3:#14213d;--t4:#14213d;--t5:#14213d;--up:#a3322f;--down:#0b6b2c}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#10182a;--panel:#182238;--ink:#eef2f9;--soft:#a5b1c7;--line:#33405b;--pin:#ff8fb4;--pin-ink:#14213d;--line-mark:#6aabf1;
+--c1:#b6d5f8;--c2:#6aabf1;--c3:#1f68c2;--c4:#134d97;--c5:#1c3154;--t1:#14213d;--t2:#14213d;--t3:#fff;--t4:#fff;--t5:#eef2f9;--up:#ff9d97;--down:#6fd68d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 "Noto Sans TC",system-ui,sans-serif}
+.num{font-family:"Barlow Semi Condensed","Noto Sans TC",sans-serif;font-weight:600;font-variant-numeric:tabular-nums}
+main,header,footer{max-width:1080px;margin:0 auto;padding:0 20px}
+header{padding-top:28px;padding-bottom:18px;display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;justify-content:space-between}
+h1{font-size:26px;line-height:1.3;margin:0;font-weight:700}
+h2{font-size:18px;margin:0;font-weight:700}
+h3{font-size:15px;margin:0;font-weight:500;color:var(--soft)}
+p{margin:0}.soft{color:var(--soft);font-size:14px}
+button,input,a{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--pin);outline-offset:2px}
+.notice{border-left:4px solid var(--pin);background:var(--panel);padding:10px 14px;margin-bottom:16px;font-size:15px}
+/* 航線看板 */
+#board{border-top:2px solid var(--ink)}
+.route{display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(130px,auto) minmax(190px,1.2fr) minmax(150px,1fr);gap:2px 24px;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 14px;cursor:pointer}
+.route:hover{background:var(--panel)}
+.route[aria-pressed=true]{background:var(--panel);box-shadow:inset 5px 0 0 var(--pin)}
+.route b{font-size:19px;display:block;line-height:1.4}
+.route .price{font-size:32px;line-height:1.1}
+.up{color:var(--up)}.down{color:var(--down)}
+/* 月曆 */
+#view{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:32px;margin-top:28px;align-items:start}
+.bar{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin:10px 0 14px;font-size:14px}
+.bar label{display:flex;gap:7px;align-items:center;min-height:32px}
+.bar input[type=number]{width:108px;padding:4px 8px;border:1px solid var(--line);background:var(--panel);border-radius:4px}
+.bar input[type=checkbox]{width:18px;height:18px;accent-color:var(--pin)}
+.month{display:grid;grid-template-columns:44px repeat(5,minmax(0,1fr));gap:3px;margin-bottom:3px}
+.month>span{align-self:center;font-size:14px;color:var(--soft)}
+.cell{position:relative;min-height:54px;border:0;border-radius:3px;padding:5px 4px 4px 8px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;line-height:1.1;cursor:pointer;background:var(--bgc);color:var(--fgc)}
+.cell small{font-size:12px}
+.cell .num{font-size:18px}
+.cell:hover{box-shadow:0 0 0 2px var(--ink)}
+.cell[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}
+.cell.low{box-shadow:0 0 0 3px var(--pin)}
+.cell.low::after{content:"最低";position:absolute;right:0;top:0;background:var(--pin);color:var(--pin-ink);font-size:11px;padding:2px 5px;border-radius:0 3px 0 3px}
+.cell.none{background:none;border:1px dashed var(--line);color:var(--soft);cursor:default;box-shadow:none}
+.cell.hit .num{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;font-size:13px;color:var(--soft);margin-top:12px}
+.ramp{display:flex;gap:2px;align-items:center}.ramp i{width:22px;height:12px;display:block}
+/* 右側細節 */
+aside{background:var(--panel);border-top:4px solid var(--pin);padding:18px 18px 20px;position:sticky;top:16px}
+aside .big{font-size:40px;line-height:1.15}
+aside dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:10px 0 14px;font-size:15px}
+dt{color:var(--soft)}dd{margin:0}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.links a{border:1px solid var(--ink);padding:7px 13px;border-radius:4px;text-decoration:none;font-size:15px}
+.links a:hover{background:var(--ink);color:var(--panel)}
+.lower{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:32px;margin-top:36px}
+.chart{position:relative;margin-top:8px}.chart svg{display:block;width:100%;overflow:visible}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--panel);font-size:13px;line-height:1.35;padding:5px 9px;border-radius:4px;white-space:nowrap;transform:translate(-50%,-100%)}
+ol{list-style:none;margin:8px 0 0;padding:0}
+ol button{width:100%;display:flex;justify-content:space-between;gap:12px;background:none;border:0;border-bottom:1px solid var(--line);padding:8px 0;cursor:pointer;text-align:left}
+ol button:hover{color:var(--pin)}
+footer{padding-top:32px;padding-bottom:48px;font-size:14px;color:var(--soft)}
+[hidden]{display:none!important}
+@media(max-width:860px){#view,.lower{grid-template-columns:minmax(0,1fr)}aside{position:static}}
+@media(max-width:640px){main,header,footer{padding-left:14px;padding-right:14px}
+.route{grid-template-columns:1fr auto;padding:12px 10px 12px 14px}.route .r-date{grid-column:1}.route .r-diff{text-align:right}
+.route .price{font-size:27px;text-align:right}.route .r-date{white-space:nowrap;font-size:15px}.route{column-gap:10px}.month{grid-template-columns:34px repeat(5,minmax(0,1fr))}.cell{padding-left:5px;min-height:50px}.cell .num{font-size:16px}
+.cell.low::after{padding:1px 3px;font-size:10px}}
+</style>
+</head>
+<body>
+<header><h1>2027 華航票價追蹤</h1><p class="soft" id="stamp"></p></header>
+<main>
+  <p class="notice" id="notice" hidden></p>
+  <div id="content" hidden>
+    <section id="board" aria-label="三條航線目前最低價"></section>
+    <div id="view">
+      <section>
+        <h2 id="calTitle"></h2>
+        <div class="bar">
+          <label><input type="checkbox" id="noHoliday">不看連假</label>
+          <label>目標價 <input type="number" id="target" min="0" step="500" inputmode="numeric" placeholder="未設定"></label>
+          <span id="hits" class="soft" role="status"></span>
+        </div>
+        <div id="cal"></div>
+        <div class="legend"><span class="ramp">便宜&nbsp;<i style="background:var(--c1)"></i><i style="background:var(--c2)"></i><i style="background:var(--c3)"></i><i style="background:var(--c4)"></i><i style="background:var(--c5)"></i>&nbsp;貴</span><span>格內日期是出發日，「連」代表碰到連假</span></div>
+      </section>
+      <aside id="detail" aria-live="polite"></aside>
+    </div>
+    <div class="lower">
+      <section><h2 id="trendTitle"></h2><p class="soft">每天記錄當時全年最便宜的一組日期</p><div id="trend" class="chart"></div></section>
+      <section><h2>最便宜的 5 組日期</h2><ol id="top"></ol></section>
+    </div>
+  </div>
+</main>
+<footer>票價為一位成人、經濟艙、華航直飛、含稅的整趟價格，來自 Google 航班。會員價、折扣碼和旅展價不會出現在這裡，下單前請以華航官網為準。</footer>
+<script>
+const $=id=>document.getElementById(id);
+const el=(tag,props={},...kids)=>{const n=document.createElement(tag);for(const[k,v]of Object.entries(props))k in n?n[k]=v:n.setAttribute(k,v);n.append(...kids);return n};
+const svg=(tag,a={},text)=>{const n=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const k in a)n.setAttribute(k,a[k]);if(text!=null)n.textContent=text;return n};
+const nt=n=>"$"+n.toLocaleString("en-US");
+const D=s=>new Date(s+"T00:00:00Z"),DAY=864e5;
+const md=s=>+s.slice(5,7)+"/"+ +s.slice(8);
+const wd=s=>md(s)+"（"+"日一二三四五六"[D(s).getUTCDay()]+"）";
+const today=new Date(Date.now()+8*36e5).toISOString().slice(0,10);
+const INFO={
+  seoul:{line:"桃園 ⇄ 仁川",when:"週五去，週日回"},
+  singapore:{line:"桃園 ⇄ 新加坡",when:"週五去，週日回"},
+  seattle:{line:"桃園 → 西雅圖，溫哥華 → 桃園",when:"週四晚上去，隔週六凌晨回"}};
+// 行政院人事行政總處公布的 2027 年三天以上連假
+const HOL=[["元旦","2027-01-01","2027-01-03"],["春節","2027-02-04","2027-02-10"],["228","2027-02-27","2027-03-01"],["清明","2027-04-03","2027-04-06"],["勞動節","2027-04-30","2027-05-02"],["國慶","2027-10-09","2027-10-11"],["光復節","2027-10-23","2027-10-25"],["行憲紀念日","2027-12-24","2027-12-26"],["跨年","2027-12-31","2028-01-02"]];
+const holiday=(dep,ret)=>(HOL.find(h=>h[1]<=ret&&h[2]>=dep)||[])[0];
+const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+let data,cur="seoul",picked=null;
+
+const trips=key=>Object.entries(data.routes[key].trips).filter(([dep])=>dep>today).map(([dep,t])=>({dep,...t,hol:holiday(dep,t.ret)})).sort((a,b)=>a.dep<b.dep?-1:1);
+const lowest=list=>list.filter(t=>t.price).reduce((a,b)=>!a||b.price<a.price?b:a,null);
+
+// 用網址重現同一組查詢；西雅圖是不同點進出，要用 Google 航班的行程代碼
+function googleLink(key,t){
+  const r=data.routes[key];
+  if(r.to===r.back_from)return"https://www.google.com/travel/flights?hl=zh-TW&gl=TW&curr=TWD&q="+encodeURIComponent(`Flights from TPE to ${r.to} on ${t.dep} through ${t.ret} China Airlines nonstop`);
+  const s=(f,b)=>[f<<3|2,b.length,...b],c=x=>[...x].map(ch=>ch.charCodeAt(0));
+  const leg=(d,a,b)=>s(3,[...s(2,c(d)),40,0,...s(6,c("CI")),...s(13,[8,1,...s(2,c(a))]),...s(14,[8,1,...s(2,c(b))])]);
+  const bytes=[...leg(t.dep,"TPE",r.to),...leg(t.ret,r.back_from,"TPE"),64,1,72,1,152,1,3];
+  return"https://www.google.com/travel/flights/search?hl=zh-TW&gl=TW&curr=TWD&tfs="+btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+
+function drawBoard(){
+  $("board").replaceChildren(...Object.keys(INFO).filter(k=>data.routes[k]).map(key=>{
+    const r=data.routes[key],low=lowest(trips(key)),b=r.best;
+    let diff="尚無資料",cls="soft",note="";
+    if(low){
+      const prev=b.length>1?b[b.length-2][1]:null,min=Math.min(...b.map(x=>x[1]));
+      const d=prev==null?null:low.price-prev;
+      diff=d==null?"開始追蹤":d===0?"和上次一樣":(d<0?"比上次便宜 ":"比上次貴 ")+nt(Math.abs(d));
+      cls=d<0?"down":d>0?"up":"soft";
+      note=b.length<7?`已追蹤 ${b.length} 天`:low.price<=min?"追蹤以來最低":"追蹤以來最低 "+nt(min);
+    }
+    return el("button",{className:"route",type:"button",ariaPressed:String(key===cur),onclick(){cur=key;picked=null;draw()}},
+      el("span",{},el("b",{},r.name),el("span",{className:"soft"},INFO[key].line)),
+      el("span",{className:"num price"},low?nt(low.price):"—"),
+      el("span",{className:"r-date"},low?`${wd(low.dep)}–${wd(low.ret)}`:"",el("br"),el("span",{className:"soft"},INFO[key].when)),
+      el("span",{className:"r-diff"},el("span",{className:cls},diff),el("br"),el("span",{className:"soft"},note)));
+  }));
+}
+
+function draw(){
+  drawBoard();
+  const r=data.routes[cur],noHol=$("noHoliday").checked;
+  const all=trips(cur),list=all.filter(t=>!(noHol&&t.hol)),low=lowest(list);
+  const saved=store.get("target-"+cur)||"";if(document.activeElement!==$("target"))$("target").value=saved;
+  const target=+saved||0;
+  const sel=list.find(t=>t.dep===picked)||low;
+  const sorted=list.filter(t=>t.price).map(t=>t.price).sort((a,b)=>a-b);
+  const bin=p=>Math.min(5,1+Math.floor(sorted.indexOf(p)/sorted.length*5));
+  $("calTitle").textContent=`${r.name}，每個出發日的票價`;
+  const hits=target?list.filter(t=>t.price&&t.price<=target).length:0;
+  $("hits").textContent=target?(hits?`有 ${hits} 組日期到價，價格加了底線`:"目前沒有日期到價"):"";
+
+  // 所有週次都畫出來，還沒開放的留空格
+  const first=D("2027-01-01"),want=cur==="seattle"?4:5,months={};
+  for(let t=+first+((want-first.getUTCDay()+7)%7)*DAY;new Date(t).getUTCFullYear()===2027;t+=7*DAY){
+    const s=new Date(t).toISOString().slice(0,10);(months[+s.slice(5,7)]??=[]).push(s)}
+  $("cal").replaceChildren(...Object.entries(months).filter(([,ds])=>ds.some(x=>x>today)).map(([m,ds])=>el("div",{className:"month"},el("span",{},m+"月"),...ds.map(dep=>{
+    const t=all.find(x=>x.dep===dep),day=String(+dep.slice(8));
+    const hide=t&&noHol&&t.hol;
+    if(!t||!t.price||hide)return el("div",{className:"cell none"},el("small",{},day),el("small",{},dep<=today?"已過":hide?"連假":!t?"未開放":"無票價"));
+    const k=bin(t.price);
+    const n=el("button",{type:"button",className:"cell"+(t===low?" low":"")+(target&&t.price<=target?" hit":""),ariaPressed:String(t===sel),
+      ariaLabel:`${wd(dep)}出發，${nt(t.price)}${t.hol?"，"+t.hol+"連假":""}`,title:`${wd(dep)}–${wd(t.ret)}${t.hol?"，"+t.hol+"連假":""}`,
+      onclick(){picked=dep;draw();$("cal").querySelector("[aria-pressed=true]")?.focus({preventScroll:true});if(innerWidth<=860)$("detail").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"nearest"})}},
+      el("small",{},day+(t.hol?" 連":"")),el("span",{className:"num"},t.price.toLocaleString("en-US")));
+    n.style.cssText=`--bgc:var(--c${k});--fgc:var(--t${k})`;return n}))));
+
+  drawDetail(sel,low);
+  $("trendTitle").textContent=`${r.name}最低價走勢`;
+  chart($("trend"),r.best.map(b=>({x:b[0],y:b[1],note:wd(b[2])+"出發"})),190);
+  $("top").replaceChildren(...list.filter(t=>t.price).sort((a,b)=>a.price-b.price).slice(0,5).map(t=>el("li",{},el("button",{type:"button",onclick(){picked=t.dep;draw();$("detail").scrollIntoView({block:"nearest"})}},el("span",{},`${wd(t.dep)}–${wd(t.ret)}`,t.hol?el("span",{className:"soft"}," "+t.hol):""),el("span",{className:"num"},nt(t.price))))));
+}
+
+function drawDetail(t,low){
+  const box=$("detail");
+  if(!t){box.replaceChildren(el("p",{},"這個條件下還沒有票價。"));return}
+  const h=t.hist.filter(x=>x[1]),ps=h.map(x=>x[1]),gap=t.price-low.price;
+  const c=el("div",{className:"chart"});
+  box.replaceChildren(
+    el("h2",{},`${wd(t.dep)}–${wd(t.ret)}`),
+    el("p",{className:"num big"},nt(t.price)),
+    el("p",{className:"soft"},gap?`比最便宜的日期多 ${nt(gap)}`:"目前最便宜的日期"),
+    el("dl",{},el("dt",{},"記錄最低"),el("dd",{className:"num"},nt(Math.min(...ps))),el("dt",{},"記錄最高"),el("dd",{className:"num"},nt(Math.max(...ps))),
+      el("dt",{},"最近查價"),el("dd",{},md(t.checked)),...(t.hol?[el("dt",{},"連假"),el("dd",{},t.hol)]:[])),
+    el("h3",{},"這組日期的價格變化"),c,
+    el("div",{className:"links"},el("a",{href:googleLink(cur,t),target:"_blank",rel:"noopener"},"在 Google 航班查看"),el("a",{href:"https://www.china-airlines.com/tw/zh",target:"_blank",rel:"noopener"},"華航官網")));
+  const pts=h.map(x=>({x:x[0],y:x[1]}));
+  if(pts.length&&pts[pts.length-1].x<t.checked)pts.push({x:t.checked,y:t.price});
+  chart(c,pts,120);
+}
+
+function chart(box,pts,H){
+  box.replaceChildren();
+  if(pts.length<2){box.append(el("p",{className:"soft"},"再累積幾天資料，這裡就會出現走勢線。"));return}
+  const W=Math.max(260,box.clientWidth),L=50,R=10,T=14,B=24,x0=+D(pts[0].x),x1=+D(pts[pts.length-1].x);
+  let lo=Math.min(...pts.map(p=>p.y)),hi=Math.max(...pts.map(p=>p.y));
+  const raw=Math.max(hi-lo,hi*.02)/2,mag=10**Math.floor(Math.log10(raw)),step=[1,2,5,10].map(k=>k*mag).find(k=>k>=raw);
+  lo=Math.floor(lo/step)*step;hi=Math.max(Math.ceil(hi/step)*step,lo+step);
+  const X=d=>L+(D(d)-x0)/(x1-x0)*(W-L-R),Y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+  const s=svg("svg",{viewBox:`0 0 ${W} ${H}`,height:H,role:"img","aria-label":`從 ${wd(pts[0].x)} 的 ${nt(pts[0].y)} 到 ${wd(pts[pts.length-1].x)} 的 ${nt(pts[pts.length-1].y)}`});
+  const txt={fill:"var(--soft)","font-size":12,"font-family":"Barlow Semi Condensed,Noto Sans TC,sans-serif"};
+  for(let v=lo;v<=hi+1e-6;v+=step){s.append(svg("line",{x1:L,x2:W-R,y1:Y(v),y2:Y(v),stroke:"var(--line)"}),svg("text",{...txt,x:L-8,y:Y(v)+4,"text-anchor":"end"},v.toLocaleString("en-US")))}
+  s.append(svg("text",{...txt,x:L,y:H-5},md(pts[0].x)),svg("text",{...txt,x:W-R,y:H-5,"text-anchor":"end"},md(pts[pts.length-1].x)));
+  const path=pts.map((p,i)=>i?`H${X(p.x)}V${Y(p.y)}`:`M${X(p.x)},${Y(p.y)}`).join("");
+  const z=pts[pts.length-1],hair=svg("line",{y1:T,y2:H-B,stroke:"var(--soft)",visibility:"hidden"}),dot=svg("circle",{cx:X(z.x),cy:Y(z.y),r:4.5,fill:"var(--line-mark)",stroke:"var(--panel)","stroke-width":2});
+  s.append(svg("path",{d:path,fill:"none",stroke:"var(--line-mark)","stroke-width":2,"stroke-linejoin":"round"}),hair,dot);
+  const tip=el("div",{className:"tip",hidden:true});box.append(s,tip);
+  const show=e=>{const b=s.getBoundingClientRect(),mx=(e.clientX-b.left)/b.width*W;const p=pts.reduce((a,q)=>Math.abs(X(q.x)-mx)<Math.abs(X(a.x)-mx)?q:a);
+    hair.setAttribute("x1",X(p.x));hair.setAttribute("x2",X(p.x));hair.setAttribute("visibility","visible");dot.setAttribute("cx",X(p.x));dot.setAttribute("cy",Y(p.y));
+    tip.replaceChildren(el("b",{className:"num"},nt(p.y)),` ${md(p.x)} 查價`,...(p.note?[el("br"),p.note]:[]));tip.hidden=false;
+    tip.style.left=Math.min(W-75,Math.max(75,X(p.x)))/W*100+"%";tip.style.top=Y(p.y)-10+"px"};
+  const hide=()=>{tip.hidden=true;hair.setAttribute("visibility","hidden");dot.setAttribute("cx",X(z.x));dot.setAttribute("cy",Y(z.y))};
+  s.addEventListener("pointermove",show);s.addEventListener("pointerdown",show);s.addEventListener("pointerleave",hide);
+}
+
+function notice(t){$("notice").textContent=t;$("notice").hidden=!t}
+$("noHoliday").onchange=draw;
+$("target").oninput=e=>{store.set("target-"+cur,e.target.value);draw()};
+let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>data&&data.updated_at&&draw(),150)});
+(async()=>{
+  try{
+    // Actions 存檔後 Pages 不一定會重新發布，所以先直接讀 repo 裡的最新資料
+    const gh=location.hostname.match(/^([^.]+)\.github\.io$/),repo=location.pathname.split("/")[1];
+    const urls=["data/fares.json?t="+Date.now()];
+    if(gh&&repo)urls.unshift(`https://raw.githubusercontent.com/${gh[1]}/${repo}/HEAD/data/fares.json`);
+    let status=0;
+    for(const u of urls){const r=await fetch(u,{cache:"no-store"}).catch(()=>null);if(r?.ok){data=await r.json();break}if(r)status=r.status}
+    if(!data)throw status===404?"new":"net"}
+  catch(e){notice(e==="new"?"還沒有票價資料。到 GitHub 的 Actions 頁面執行一次「更新華航票價」，完成後重新整理這裡。":location.protocol==="file:"?"請從 GitHub Pages 的網址打開，直接點開檔案會讀不到票價。":"讀不到票價資料，請稍後重新整理。");return}
+  if(!data.updated_at){notice("最近一次更新沒有抓到票價。到 GitHub 的 Actions 頁面查看執行記錄。");return}
+  const age=(Date.now()-new Date(data.updated_at))/DAY;
+  $("stamp").textContent=`${data.updated_at.slice(0,10).replaceAll("-","/")} ${data.updated_at.slice(11,16)} 更新，可查到 ${+data.horizon.slice(0,4)}/${md(data.horizon)} 回程`;
+  if(data.demo)notice("這是示意資料，不是真實票價。");
+  else if(age>2)notice(`票價已經 ${Math.floor(age)} 天沒有更新，到 GitHub 的 Actions 頁面查看執行記錄。`);
+  else if(data.errors?.length)notice("最近一次更新有部分查詢失敗："+data.errors[0]);
+  $("content").hidden=false;draw();
+})();
+</script>
+</body>
+</html>
