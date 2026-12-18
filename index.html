@@ -9,9 +9,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light;--bg:#f6f8fb;--panel:#fff;--ink:#14213d;--soft:#55627a;--line:#d8dfe9;--price:#0e3d7e;--low:#c8141c;--line-mark:#2370cd;
+:root{color-scheme:light;--bg:#f6f8fb;--panel:#fff;--ink:#14213d;--soft:#55627a;--line:#d8dfe9;--price:#0e3d7e;--low:#c01219;--tint:#fde4e4;--line-mark:#2370cd;
 }
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#10182a;--panel:#182238;--ink:#eef2f9;--soft:#a5b1c7;--line:#33405b;--price:#b6d5f8;--low:#d4232b;--line-mark:#6aabf1;
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#10182a;--panel:#182238;--ink:#eef2f9;--soft:#a5b1c7;--line:#33405b;--price:#b6d5f8;--low:#ff8a88;--tint:#47202c;--line-mark:#6aabf1;
 }}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 "Noto Sans TC",system-ui,sans-serif}
@@ -56,8 +56,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--price)}
 .cell small{display:block;font-size:12px;color:var(--soft)}.cell .num{font-size:17px}
 button.cell:hover{background:var(--panel)}
 .cell[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}
-.cell.cheap{background:var(--low);color:#fff}.cell.cheap small{color:#fff}.cell.cheap:hover{background:var(--low)}
-.cell.cheap[aria-pressed=true]{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink)}
+.cell.cheap{background:var(--tint);color:var(--low)}.cell.cheap small{color:var(--low)}.cell.cheap:hover{background:var(--tint)}
 .cell.none{cursor:default}.cell.none span{color:var(--line);font-size:15px}
 #key{margin-top:8px}
 /* 更多 */
@@ -84,7 +83,7 @@ footer{padding-top:20px;padding-bottom:40px;font-size:13px;color:var(--soft)}
     <section>
       <div class="calhead"><h2 id="calTitle"></h2><label><input type="checkbox" id="noHoliday">不看連假</label></div>
       <div id="cal"></div>
-      <p class="soft" id="key">紅色是最便宜的 5 個日期，點日期可以看詳情。「連」代表碰到連假</p>
+      <p class="soft" id="key">紅色是最低價，或只多 2% 以內的日期。「連」代表碰到連假</p>
     </section>
     <details id="more"><summary>各航班價格與走勢</summary><div id="moreBody"></div></details>
   </div>
@@ -108,6 +107,7 @@ const season=s=>s<"2027-03-28"?"w1":s<="2027-10-30"?"s":"w2";
 const addDays=(s,n)=>new Date(+D(s)+n*DAY).toISOString().slice(0,10);
 // 換季那個週末，回程適用的是下一季的班表
 const times=(key,dep,side="out")=>data.routes[key].times?.[season(side==="back"?addDays(dep,data.routes[key].days):dep)]||{out:[],back:[]};
+const clock=s=>(s<"05:00"?"凌晨 ":"")+s;
 const span=f=>`${f.dep}–${f.arr}${f.plus?"（隔天）":""}`;
 // 這條航線所有航班；冬夏班表時間不同時，以夏季為主，另外註明
 function flightList(key,side){
@@ -170,7 +170,7 @@ function drawFlights(){
     const can=flightList(cur,side).filter(f=>tracked(cur,f.no));if(!can.length)continue;
     const opt=(no,text,tip)=>el("button",{type:"button",className:"flight"+(no?" num":""),title:tip,ariaPressed:String(sel[side]===no),"data-side":side,
       onclick(){sel={...sel,[side]:no};picked=null;store.set(side+"-"+cur,no);draw();$("flights").querySelector(`[data-side=${side}][aria-pressed=true]`)?.focus({preventScroll:true})}},text);
-    rows.push(el("div",{className:"row"},el("span",{},name),el("div",{className:"opts"},opt("","不分時段",""),...can.map(f=>opt(f.no,f.dep,`${f.no}，${span(f)}`+(f.other?`，${f.sea==="s"?"冬季":"另一季"} ${f.other} 起飛`:""))))));
+    rows.push(el("div",{className:"row"},el("span",{},name),el("div",{className:"opts"},opt("","不分時段",""),...can.map(f=>opt(f.no,clock(f.dep),`${f.no}，${span(f)}`+(f.other?`，${f.sea==="s"?"冬季":"另一季"} ${f.other} 起飛`:""))))));
   }
   $("flights").replaceChildren(...rows);$("flights").hidden=!rows.length;
 }
@@ -192,7 +192,8 @@ function draw(){
   drawBoard();drawFlights();
   const noHol=$("noHoliday").checked,all=trips(cur,sel),list=all.filter(t=>!(noHol&&t.hol)),low=lowest(list);
   const day=list.find(t=>t.dep===picked)||low;
-  const cheap=new Set(list.filter(t=>t.price).sort((a,b)=>a.price-b.price).slice(0,5).map(t=>t.dep));
+  // 很多日期會剛好同價，所以標「最低價和只多 2% 以內」，不用固定幾個
+  const cheap=new Set(list.filter(t=>t.price&&t.price<=low.price*1.02).map(t=>t.dep));
   $("calTitle").textContent=cur==="seattle"?"每週四出發的票價":"每週五出發的票價";
 
   // 所有週次都畫出來，還沒有票價的留一條橫線
@@ -207,19 +208,21 @@ function draw(){
       onclick(){picked=dep;draw();$("cal").querySelector("[aria-pressed=true]")?.focus({preventScroll:true});$("answer").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"nearest"})}},
       el("small",{},num+(t.hol?" 連":"")),el("span",{className:"num"},t.price.toLocaleString("en-US")))}))));
 
-  drawAnswer(day,low);drawMore(day,all);
+  drawAnswer(day,low,list);drawMore(day,all);
 }
 
-function drawAnswer(t,low){
+function drawAnswer(t,low,list){
   const box=$("answer");
   if(!t){box.replaceChildren(el("p",{},"還沒有票價，下次更新後會出現。"));return}
-  const pick=side=>{const fs=times(cur,t.dep,side)[side];return sel[side]?fs.find(f=>f.no===sel[side]):bestOf(cur,t.dep,side)};
-  const o=pick("out"),b=pick("back");
+  // 沒指定航班時，同價的班次都列出來
+  const pick=side=>{const fs=times(cur,t.dep,side)[side];if(sel[side])return fs.filter(f=>f.no===sel[side]);
+    const p=f=>tracked(cur,f.no)?.trips[t.dep]?.price,best=bestOf(cur,t.dep,side);return fs.filter(f=>f===best||best&&p(f)&&p(f)===p(best)).sort((a,b)=>a.dep<b.dep?-1:1)};
+  const say=side=>pick(side).map(f=>clock(f.dep)).join(" 或 "),o=say("out"),b=say("back"),same=list.filter(x=>x.price===low.price).length;
   box.replaceChildren(
     el("div",{className:"main"},el("span",{className:"num big"},cost(t)),
-      el("div",{},el("div",{className:"when"},`${wd(t.dep)}–${wd(t.ret)}`),el("div",{},[o&&`去 ${o.dep}`,b&&`回 ${b.dep}`].filter(Boolean).join("，"))),
+      el("div",{},el("div",{className:"when"},`${wd(t.dep)}–${wd(t.ret)}`),el("div",{},[o&&`去 ${o}`,b&&`回 ${b}`].filter(Boolean).join("，"))),
       el("a",{className:"go",href:googleLink(cur,t),target:"_blank",rel:"noopener"},"查看機票")),
-    el("p",{className:"soft"},(t===low?"最低價":`比最低價多 ${nt(t.price-low.price)}，`),...(t===low?[]:[el("button",{type:"button",className:"plain",onclick(){picked=null;draw()}},"回到最低價")]),`，${md(t.checked)} 查價`,t.est?"。「約」是用去程、回程各自的價格推算的":""));
+    el("p",{className:"soft"},(t.price===low.price?(same>1?`最低價，共有 ${same} 個日期同價`:"最低價"):`比最低價多 ${nt(t.price-low.price)}，`),...(t.price===low.price?[]:[el("button",{type:"button",className:"plain",onclick(){picked=null;draw()}},"回到最低價")]),`，${md(t.checked)} 查價`,t.est?"。「約」是用去程、回程各自的價格推算的":""));
 }
 
 // 次要資訊都收在這裡，打開才畫

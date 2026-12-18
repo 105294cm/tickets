@@ -35,6 +35,7 @@ ROUTES = {
 HORIZON_DAYS = 328        # Google 航班大約只能查到 330 天內
 MAX_PER_RUN = 45          # 免費方案每小時上限 50 次
 MAX_FAILS_IN_A_ROW = 3
+MAX_EMPTY = 4             # 同一段月曆空白這麼多次，才相信真的沒有票價
 TRACK_SIDES = ("out", "back")   # 逐航班追蹤去程和回程；只留 "out" 可以省一半查詢量
 TIMES_REFRESH_DAYS = 30   # 航班時刻隔幾天重新確認
 # 航空公司的班表分夏季、冬季，起飛時間可能不同
@@ -51,6 +52,10 @@ COMMON = {"currency": "TWD", "gl": "tw", "hl": "zh-tw", "adults": ADULTS,
 
 class FatalError(Exception):
     """金鑰錯誤或額度用完：再試也沒用。"""
+
+
+class EmptyCalendar(Exception):
+    """月曆查詢整段空白。多半是 Google 暫時沒回資料，不能當成沒有航班。"""
 
 
 class NoResult(Exception):
@@ -204,7 +209,7 @@ def pick_jobs(jobs, data, today, left, renewal):
     return fresh, old, pace, days_left
 
 
-def query_calendar(route, j, key):
+def query_calendar(route, j, key, fresh=False):
     """這個航班（以起飛的那一小時篩選）在一段日期內，每組來回的最低總價。"""
     dates = j["dates"]
     times = "outbound_times" if j["side"] == "out" else "return_times"
@@ -212,12 +217,15 @@ def query_calendar(route, j, key):
         "engine": "google_flights_calendar", "type": 1, "api_key": key,
         "departure_id": ORIGIN, "arrival_id": route["to"],
         "date_range_start": dates[0], "date_range_end": dates[-1],
-        "round_trip_days": route["days"], times: f"{j['hour']},{j['hour']}", **COMMON})
+        "round_trip_days": route["days"], times: f"{j['hour']},{j['hour']}", **COMMON,
+        **({"no_cache": "true"} if fresh else {})})
     try:
         check_error(res)
     except NoResult:
-        return {str(x): None for x in dates}
+        raise EmptyCalendar from None
     prices = {p["outbound_date"]: p for p in res.get("prices", []) if p.get("price")}
+    if not prices:
+        raise EmptyCalendar
     out = {}
     for x in dates:
         p = prices.get(str(x))
@@ -311,14 +319,31 @@ def record(trips, dep, ret, price, today):
 
 
 def update_any(route, rd, dates, today):
-    """不分時段的價格：當天所有去程航班裡最便宜的。每班都查過才更新。"""
+    """不分時段的價格：當天所有去程航班裡最便宜的。
+
+    有去程航班還沒查到時，改用去程、回程所有已知價格的最低價，它們都是整趟總價。"""
     for x in dates:
         nos = [f["no"] for f in rd["times"].get(season(x), {}).get("out", [])]
         got = [rd["flights"].get(no, {}).get("trips", {}).get(str(x)) for no in nos]
-        if got and all(got):
+        if not got or not all(got):
+            got = [f["trips"].get(str(x)) for f in rd["flights"].values()]
+        got = [t for t in got if t]
+        if got:
             ps = [t["price"] for t in got if t["price"]]
             record(rd["trips"], str(x), str(x + dt.timedelta(days=route["days"])),
                    min(ps) if ps else None, today)
+
+
+def drop_false_empty(jobs, data):
+    """清掉舊版把「整段空白」誤記成「沒有票價」的資料，讓它重新查。"""
+    for j in jobs:
+        if "nos" not in j or data["empty"].get(j["id"], 0) >= MAX_EMPTY:
+            continue
+        for t in j["trips"]:
+            got = [t.get(str(x)) for x in j["dates"]]
+            if any(got) and not any(p for g in got if g for _, p in g["hist"]):
+                for x in j["dates"]:
+                    t.pop(str(x), None)
 
 
 def check_combos(route, rd, sea):
@@ -360,6 +385,7 @@ def load():
     except FileNotFoundError:
         data = {}
     data.setdefault("jobs", {})
+    data.setdefault("empty", {})
     data.setdefault("routes", {})
     for key, r in ROUTES.items():
         rd = data["routes"].setdefault(key, {"trips": {}, "best": []})
@@ -458,12 +484,32 @@ def main():
             if st["stop"] or st["used"] >= min(limit, cap):
                 return
             route, rd = ROUTES[j["route"]], data["routes"][j["route"]]
-            ask = query_calendar if route["kind"] == "calendar" else query_openjaw
             label = f"{route['name']} {j['dates'][0]}" + (
                 f"～{j['dates'][-1]}（{'、'.join(j['nos'])}）" if "nos" in j else "")
-            got = attempt(label, lambda: ask(route, j, key))
+            blank = object()
+
+            def call(fresh):
+                try:
+                    return query_calendar(route, j, key, fresh)
+                except EmptyCalendar:
+                    return blank
+
+            if "nos" not in j:
+                got = attempt(label, lambda: query_openjaw(route, j, key))
+            else:
+                got = attempt(label, lambda: call(False))
+                if got is blank and st["used"] < cap:       # 空白就馬上重查一次
+                    got = attempt(label + "（重查）", lambda: call(True))
             if got is None:
                 continue
+            if got is blank:
+                n = data["empty"][j["id"]] = data["empty"].get(j["id"], 0) + 1
+                print("空白：", label, f"第 {n} 次，之後再查")
+                if n < MAX_EMPTY:
+                    continue
+                got = {str(x): None for x in j["dates"]}
+            else:
+                data["empty"].pop(j["id"], None)
             for trips in j["trips"]:
                 for dep, price in got.items():
                     record(trips, dep, str(d(dep) + dt.timedelta(days=route["days"])),
@@ -482,6 +528,7 @@ def main():
     # 1. 航班時刻  2. 沒查過的日期  3. 剩下的額度輪流更新
     run_times()
     jobs = build_jobs(data, today)
+    drop_false_empty(jobs, data)
     fresh, old, pace, days_left = pick_jobs(jobs, data, today, left, acc.get("plan_renewal_date"))
     pace = max(0, pace - spent)
     print(f"全部 {len(jobs)} 個查詢，其中 {len(fresh)} 個還沒查過")
@@ -500,6 +547,7 @@ def main():
 
     live = {j["id"] for j in jobs}
     data["jobs"] = {k: v for k, v in data["jobs"].items() if k in live}
+    data["empty"] = {k: v for k, v in data["empty"].items() if k in live}
     data.update(errors=errors[:5], left=left, year=YEAR,
                 last_run=now.isoformat(timespec="minutes"),
                 horizon=str(today + dt.timedelta(days=HORIZON_DAYS)))
