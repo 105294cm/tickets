@@ -9,10 +9,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light;--bg:#f6f8fb;--panel:#fff;--ink:#14213d;--soft:#55627a;--line:#d8dfe9;--pin:#b3174f;--pin-ink:#fff;--line-mark:#2370cd;
---c1:#0e3d7e;--c2:#2370cd;--c3:#84b9f3;--c4:#b6d5f8;--c5:#e4effc;--t1:#fff;--t2:#fff;--t3:#14213d;--t4:#14213d;--t5:#14213d;--up:#a3322f;--down:#0b6b2c}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#10182a;--panel:#182238;--ink:#eef2f9;--soft:#a5b1c7;--line:#33405b;--pin:#ff8fb4;--pin-ink:#14213d;--line-mark:#6aabf1;
---c1:#b6d5f8;--c2:#6aabf1;--c3:#1f68c2;--c4:#134d97;--c5:#1c3154;--t1:#14213d;--t2:#14213d;--t3:#fff;--t4:#fff;--t5:#eef2f9;--up:#ff9d97;--down:#6fd68d}}
+:root{color-scheme:light;--bg:#f6f8fb;--panel:#fff;--ink:#14213d;--soft:#55627a;--line:#d8dfe9;--price:#0e3d7e;--low:#c8141c;--low-text:#c8141c;--line-mark:#2370cd;
+--c2:#6aabf1;--c3:#9dc8f7;--c4:#c6defa;--c5:#e8f1fc;--t2:#14213d;--t3:#14213d;--t4:#14213d;--t5:#14213d;--up:#7a4b00;--down:#0b6b2c}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#10182a;--panel:#182238;--ink:#eef2f9;--soft:#a5b1c7;--line:#33405b;--price:#b6d5f8;--low:#d4232b;--low-text:#ff7a78;--line-mark:#6aabf1;
+--c2:#2370cd;--c3:#1757ac;--c4:#1a4379;--c5:#1c3154;--t2:#fff;--t3:#fff;--t4:#fff;--t5:#eef2f9;--up:#f0b866;--down:#6fd68d}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.6 "Noto Sans TC",system-ui,sans-serif}
 .num{font-family:"Barlow Semi Condensed","Noto Sans TC",sans-serif;font-weight:600;font-variant-numeric:tabular-nums}
@@ -23,22 +23,36 @@ h2{font-size:18px;margin:0;font-weight:700}
 h3{font-size:15px;margin:0;font-weight:500;color:var(--soft)}
 p{margin:0}.soft{color:var(--soft);font-size:14px}
 button,input,a{font:inherit;color:inherit}
-:focus-visible{outline:3px solid var(--pin);outline-offset:2px}
-.notice{border-left:4px solid var(--pin);background:var(--panel);padding:10px 14px;margin-bottom:16px;font-size:15px}
+:focus-visible{outline:3px solid var(--line-mark);outline-offset:2px}
+.notice{border-left:4px solid var(--line-mark);background:var(--panel);padding:10px 14px;margin-bottom:16px;font-size:15px}
 /* 航線看板 */
 #board{border-top:2px solid var(--ink)}
 .route{display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(130px,auto) minmax(190px,1.2fr) minmax(150px,1fr);gap:2px 24px;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:12px 14px;cursor:pointer}
 .route:hover{background:var(--panel)}
-.route[aria-pressed=true]{background:var(--panel);box-shadow:inset 5px 0 0 var(--pin)}
+.route[aria-pressed=true]{background:var(--panel);box-shadow:inset 5px 0 0 var(--ink)}
 .route b{font-size:19px;display:block;line-height:1.4}
-.route .price{font-size:32px;line-height:1.1}
+.route .price{font-size:34px;line-height:1.1;color:var(--price)}
 .up{color:var(--up)}.down{color:var(--down)}
+/* 選航班 */
+#pick{margin-top:26px}
+#flights{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.flight{flex:1 1 165px;max-width:260px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:10px 12px;cursor:pointer;line-height:1.4}
+.flight:hover{border-color:var(--ink)}
+.flight[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+.flight b{display:block;font-size:20px;line-height:1.3}.flight small{display:block;font-size:13px;color:var(--soft)}
+.flight .num.p{font-size:18px;color:var(--price)}
+.dir{flex-basis:100%;font-size:15px;font-weight:500;margin:6px 0 -2px}#estimate{margin-top:12px}
+#lows{margin-top:24px}
+#top{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:10px}
+#top button{width:100%;height:100%;display:block;background:var(--panel);border:0;border-left:4px solid var(--price);padding:9px 10px;cursor:pointer;text-align:left;line-height:1.4}
+#top button:hover{box-shadow:0 0 0 2px var(--ink)}#top button[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}
+#top .num{display:block;font-size:24px;line-height:1.25}#top small{display:block;color:var(--soft);font-size:13px}
 /* 月曆 */
 #view{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:32px;margin-top:28px;align-items:start}
 .bar{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin:10px 0 14px;font-size:14px}
 .bar label{display:flex;gap:7px;align-items:center;min-height:32px}
 .bar input[type=number]{width:108px;padding:4px 8px;border:1px solid var(--line);background:var(--panel);border-radius:4px}
-.bar input[type=checkbox]{width:18px;height:18px;accent-color:var(--pin)}
+.bar input[type=checkbox]{width:18px;height:18px;accent-color:var(--line-mark)}
 .month{display:grid;grid-template-columns:44px repeat(5,minmax(0,1fr));gap:3px;margin-bottom:3px}
 .month>span{align-self:center;font-size:14px;color:var(--soft)}
 .cell{position:relative;min-height:54px;border:0;border-radius:3px;padding:5px 4px 4px 8px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;line-height:1.1;cursor:pointer;background:var(--bgc);color:var(--fgc)}
@@ -46,32 +60,34 @@ button,input,a{font:inherit;color:inherit}
 .cell .num{font-size:18px}
 .cell:hover{box-shadow:0 0 0 2px var(--ink)}
 .cell[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}
-.cell.low{box-shadow:0 0 0 3px var(--pin)}
-.cell.low::after{content:"最低";position:absolute;right:0;top:0;background:var(--pin);color:var(--pin-ink);font-size:11px;padding:2px 5px;border-radius:0 3px 0 3px}
+.cell.cheap{background:var(--low);color:#fff}
+.cell.low{box-shadow:0 0 0 2px var(--bg),0 0 0 5px var(--low);z-index:1}.cell.low .num{font-size:21px}
+.cell.low::after{content:"最低";position:absolute;right:0;top:0;background:#fff;color:#c8141c;font-weight:700;font-size:12px;padding:2px 5px;border-radius:0 3px 0 3px}
 .cell.none{background:none;border:1px dashed var(--line);color:var(--soft);cursor:default;box-shadow:none}
 .cell.hit .num{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;font-size:13px;color:var(--soft);margin-top:12px}
 .ramp{display:flex;gap:2px;align-items:center}.ramp i{width:22px;height:12px;display:block}
 /* 右側細節 */
-aside{background:var(--panel);border-top:4px solid var(--pin);padding:18px 18px 20px;position:sticky;top:16px}
-aside .big{font-size:40px;line-height:1.15}
+aside{background:var(--panel);border-top:4px solid var(--ink);padding:18px 18px 20px;position:sticky;top:16px}
+aside .big{font-size:40px;line-height:1.15}.big.cheap{color:var(--low-text)}ol .num{color:var(--price)}
+.fl{width:100%;border-collapse:collapse;margin:4px 0 12px;font-size:15px}.fl td{padding:5px 0;border-bottom:1px solid var(--line);vertical-align:baseline}.fl td:last-child{text-align:right}.fl .num{font-size:17px}.fl .min{color:var(--low-text)}
+aside h3{margin-top:12px}
 aside dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:10px 0 14px;font-size:15px}
 dt{color:var(--soft)}dd{margin:0}
 .links{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .links a{border:1px solid var(--ink);padding:7px 13px;border-radius:4px;text-decoration:none;font-size:15px}
 .links a:hover{background:var(--ink);color:var(--panel)}
-.lower{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:32px;margin-top:36px}
+.lower{margin-top:36px}
 .chart{position:relative;margin-top:8px}.chart svg{display:block;width:100%;overflow:visible}
 .tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--panel);font-size:13px;line-height:1.35;padding:5px 9px;border-radius:4px;white-space:nowrap;transform:translate(-50%,-100%)}
 ol{list-style:none;margin:8px 0 0;padding:0}
-ol button{width:100%;display:flex;justify-content:space-between;gap:12px;background:none;border:0;border-bottom:1px solid var(--line);padding:8px 0;cursor:pointer;text-align:left}
-ol button:hover{color:var(--pin)}
+
 footer{padding-top:32px;padding-bottom:48px;font-size:14px;color:var(--soft)}
 [hidden]{display:none!important}
-@media(max-width:860px){#view,.lower{grid-template-columns:minmax(0,1fr)}aside{position:static}}
-@media(max-width:640px){main,header,footer{padding-left:14px;padding-right:14px}
+@media(max-width:860px){#view{grid-template-columns:minmax(0,1fr)}aside{position:static}}
+@media(max-width:640px){.flight{flex:1 1 140px}#top{grid-template-columns:1fr}#top button{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:10px}#top .num{grid-column:2;grid-row:1/span 3}main,header,footer{padding-left:14px;padding-right:14px}
 .route{grid-template-columns:1fr auto;padding:12px 10px 12px 14px}.route .r-date{grid-column:1}.route .r-diff{text-align:right}
-.route .price{font-size:27px;text-align:right}.route .r-date{white-space:nowrap;font-size:15px}.route{column-gap:10px}.month{grid-template-columns:34px repeat(5,minmax(0,1fr))}.cell{padding-left:5px;min-height:50px}.cell .num{font-size:16px}
+.route .price{font-size:27px;text-align:right}.route .r-date{white-space:nowrap;font-size:15px}.route{column-gap:10px}.month{grid-template-columns:34px repeat(5,minmax(0,1fr))}.cell{padding-left:5px;min-height:50px}.cell .num{font-size:16px}.cell.low .num{font-size:18px}
 .cell.low::after{padding:1px 3px;font-size:10px}}
 </style>
 </head>
@@ -81,6 +97,8 @@ footer{padding-top:32px;padding-bottom:48px;font-size:14px;color:var(--soft)}
   <p class="notice" id="notice" hidden></p>
   <div id="content" hidden>
     <section id="board" aria-label="三條航線目前最低價"></section>
+    <section id="pick"><h2 id="pickTitle"></h2><div id="flights"></div><p class="soft" id="estimate" hidden></p></section>
+    <section id="lows"><h2 id="lowTitle"></h2><ol id="top"></ol></section>
     <div id="view">
       <section>
         <h2 id="calTitle"></h2>
@@ -90,13 +108,12 @@ footer{padding-top:32px;padding-bottom:48px;font-size:14px;color:var(--soft)}
           <span id="hits" class="soft" role="status"></span>
         </div>
         <div id="cal"></div>
-        <div class="legend"><span class="ramp">便宜&nbsp;<i style="background:var(--c1)"></i><i style="background:var(--c2)"></i><i style="background:var(--c3)"></i><i style="background:var(--c4)"></i><i style="background:var(--c5)"></i>&nbsp;貴</span><span>格內日期是出發日，「連」代表碰到連假</span></div>
+        <div class="legend"><span class="ramp">便宜&nbsp;<i style="background:var(--low)"></i><i style="background:var(--c2)"></i><i style="background:var(--c3)"></i><i style="background:var(--c4)"></i><i style="background:var(--c5)"></i>&nbsp;貴</span><span>紅色是最便宜的五分之一</span><span>格內日期是出發日，「連」代表碰到連假</span></div>
       </section>
       <aside id="detail" aria-live="polite"></aside>
     </div>
     <div class="lower">
-      <section><h2 id="trendTitle"></h2><p class="soft">每天記錄當時全年最便宜的一組日期</p><div id="trend" class="chart"></div></section>
-      <section><h2>最便宜的 5 組日期</h2><ol id="top"></ol></section>
+      <section><h2 id="trendTitle"></h2><p class="soft">每次更新時，全年最便宜的一組日期</p><div id="trend" class="chart"></div></section>
     </div>
   </div>
 </main>
@@ -118,9 +135,38 @@ const INFO={
 const HOL=[["元旦","2027-01-01","2027-01-03"],["春節","2027-02-04","2027-02-10"],["228","2027-02-27","2027-03-01"],["清明","2027-04-03","2027-04-06"],["勞動節","2027-04-30","2027-05-02"],["國慶","2027-10-09","2027-10-11"],["光復節","2027-10-23","2027-10-25"],["行憲紀念日","2027-12-24","2027-12-26"],["跨年","2027-12-31","2028-01-02"]];
 const holiday=(dep,ret)=>(HOL.find(h=>h[1]<=ret&&h[2]>=dep)||[])[0];
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
-let data,cur="seoul",picked=null;
+let data,cur="seoul",picked=null,sel={out:"",back:""};   // 空字串 = 不分時段
+const season=s=>s<"2027-03-28"?"w1":s<="2027-10-30"?"s":"w2";
+const addDays=(s,n)=>new Date(+D(s)+n*DAY).toISOString().slice(0,10);
+// 換季那個週末，回程適用的是下一季的班表
+const times=(key,dep,side="out")=>data.routes[key].times?.[season(side==="back"?addDays(dep,data.routes[key].days):dep)]||{out:[],back:[]};
+const span=f=>`${f.dep}–${f.arr}${f.plus?"（隔天）":""}`;
+// 這條航線所有航班；冬夏班表時間不同時，以夏季為主，另外註明
+function flightList(key,side){
+  const m=new Map();
+  for(const s of["s","w1","w2"])for(const f of data.routes[key].times?.[s]?.[side]||[]){
+    if(!m.has(f.no))m.set(f.no,{...f,sea:s,other:null});
+    else{const g=m.get(f.no);if(g.dep!==f.dep&&!g.other)g.other=f.dep}}
+  return[...m.values()].sort((a,b)=>a.dep<b.dep?-1:1);
+}
+const tracked=(key,no)=>data.routes[key].flights?.[no];
+const hasFlights=key=>Object.keys(data.routes[key].flights||{}).length>0;
+const loadSel=key=>{sel={out:store.get("out-"+key)||"",back:store.get("back-"+key)||""};for(const s of["out","back"])if(sel[s]&&tracked(key,sel[s])?.side!==s)sel[s]=""};
+// 去回各選一班：去程那班最低 + 回程那班最低 - 不分時段最低。不會低於單選任一班的最低價
+const guess=(o,b,a)=>o&&b&&a?Math.max(Math.round((o+b-a)/10)*10,o,b):null;
+const at=(t,day)=>{let p=null;for(const x of t.hist)if(x[0]<=day)p=x[1];return p};
+function combine(key,o,b){
+  const A=data.routes[key].trips,O=tracked(key,o)?.trips||{},B=tracked(key,b)?.trips||{},out={};
+  for(const dep in O){const x=O[dep],y=B[dep],a=A[dep];if(!y||!a)continue;
+    const hist=[];
+    for(const day of[...new Set([x,y,a].flatMap(t=>t.hist.map(z=>z[0])))].sort()){const p=guess(at(x,day),at(y,day),at(a,day));if(!hist.length||hist[hist.length-1][1]!==p)hist.push([day,p])}
+    out[dep]={ret:x.ret,price:guess(x.price,y.price,a.price),checked:x.checked<y.checked?x.checked:y.checked,hist,est:true}}
+  return out;
+}
+const tripMap=(key,s)=>s.out&&s.back?combine(key,s.out,s.back):s.out||s.back?tracked(key,s.out||s.back)?.trips||{}:data.routes[key].trips;
+const cost=t=>(t.est?"約 ":"")+nt(t.price);
 
-const trips=key=>Object.entries(data.routes[key].trips).filter(([dep])=>dep>today).map(([dep,t])=>({dep,...t,hol:holiday(dep,t.ret)})).sort((a,b)=>a.dep<b.dep?-1:1);
+const trips=(key,s={})=>Object.entries(tripMap(key,s)).filter(([dep])=>dep>today).map(([dep,t])=>({dep,...t,hol:holiday(dep,t.ret)})).sort((a,b)=>a.dep<b.dep?-1:1);
 const lowest=list=>list.filter(t=>t.price).reduce((a,b)=>!a||b.price<a.price?b:a,null);
 
 // 用網址重現同一組查詢；西雅圖是不同點進出，要用 Google 航班的行程代碼
@@ -131,6 +177,58 @@ function googleLink(key,t){
   const leg=(d,a,b)=>s(3,[...s(2,c(d)),40,0,...s(6,c("CI")),...s(13,[8,1,...s(2,c(a))]),...s(14,[8,1,...s(2,c(b))])]);
   const bytes=[...leg(t.dep,"TPE",r.to),...leg(t.ret,r.back_from,"TPE"),64,1,72,1,152,1,3];
   return"https://www.google.com/travel/flights/search?hl=zh-TW&gl=TW&curr=TWD&tfs="+btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+
+// 每次查價當天，全年最便宜的價格（由各日期的變動記錄推算）
+function history(list){
+  const days=[...new Set(list.flatMap(t=>t.hist.map(x=>x[0])))].sort(),out=[];
+  for(const day of days){let best=null;
+    for(const t of list){if(t.dep<=day)continue;let p=null;for(const x of t.hist)if(x[0]<=day)p=x[1];if(p&&(!best||p<best.y))best={x:day,y:p,note:wd(t.dep)+"出發"}}
+    if(best)out.push(best)}
+  const last=list.map(t=>t.checked).sort().pop();
+  if(out.length&&out[out.length-1].x<last)out.push({...out[out.length-1],x:last});
+  return out;
+}
+// 某一天最便宜的是哪一班
+function bestOf(key,dep,side){
+  const fs=times(key,dep,side)[side];if(fs.length===1)return fs[0];
+  return fs.map(f=>[tracked(key,f.no)?.trips[dep]?.price,f]).filter(x=>x[0]).sort((a,b)=>a[0]-b[0])[0]?.[1];
+}
+const brief=(key,t)=>{const o=bestOf(key,t.dep,"out"),b=bestOf(key,t.dep,"back");return o?`去 ${o.dep}`+(b?`，回 ${b.dep}`:" 起飛"):""};
+
+function drawFlights(){
+  const r=data.routes[cur],lists={out:flightList(cur,"out"),back:flightList(cur,"back")},choose=hasFlights(cur);
+  const sub=f=>f.no+(f.other?`，${f.sea==="s"?"冬季":"另一季"} ${f.other} 起飛`:"");
+  // 卡片上的價格：選了這班、另一個方向維持現在的選擇時，全年最低價
+  const card=(side,no,head,small)=>{const t=lowest(trips(cur,{...sel,[side]:no}));
+    return el("button",{type:"button",className:"flight",ariaPressed:String(sel[side]===no),onclick(){sel={...sel,[side]:no};picked=null;store.set(side+"-"+cur,no);draw();$("flights").querySelectorAll(`[data-side=${side}][aria-pressed=true]`)[0]?.focus({preventScroll:true})},"data-side":side},
+      el("b",{className:no?"num":""},head),...(small?[el("small",{},small)]:[]),
+      t?el("span",{className:"num p"},cost(t)):el("small",{},"還沒查到票價"),t?el("small",{},`最低在 ${wd(t.dep)}`):"")};
+  $("pickTitle").textContent=`${r.name}，${choose?"選航班":"航班時段"}`;
+  const kids=[];
+  if(choose)for(const[side,name]of[["out","去程（桃園起飛）"],["back","回程（當地起飛）"]]){
+    const can=lists[side].filter(f=>tracked(cur,f.no));if(!can.length)continue;
+    kids.push(el("span",{className:"dir"},name),card(side,"","不分時段","哪一班便宜就算哪一班"),...can.map(f=>card(side,f.no,span(f),sub(f))));
+  }
+  else{const[o,b]=[lists.out,lists.back];kids.push(el("p",{className:"soft"},o.length===1?`華航直飛只有一班：去程 ${span(o[0])}（${o[0].no}）`+(b.length===1?`，回程 ${span(b[0])}（${b[0].no}）`:""):o.length?"各航班的票價還沒查到，下次更新後就能選。":"航班時段還沒查到，下次更新後會列在這裡。"))}
+  $("flights").replaceChildren(...kids);
+  const both=sel.out&&sel.back,diff=Object.values(r.times||{}).flatMap(t=>t.diff||[]);
+  $("estimate").hidden=!both;
+  if(both)$("estimate").textContent="去程和回程都指定時，價格是用兩班各自的最低價推算的，所以標「約」。"+(diff.length?`和實際查到的組合價相比，平均差 ${(diff.reduce((a,b)=>a+b)/diff.length).toFixed(1)}%。`:"還沒有實際組合價可以核對。")+"下單前請點「在 Google 航班查看」確認。";
+}
+function flightRows(list,t,side){
+  const on=list.some(f=>tracked(cur,f.no)),hot=sel[side]||bestOf(cur,t.dep,side)?.no;
+  return el("table",{className:"fl"},el("tbody",{},...[...list].sort((a,b)=>a.dep<b.dep?-1:1).map(f=>{
+    const x=on&&tracked(cur,f.no)?tripMap(cur,{...sel,[side]:f.no})[t.dep]:null;
+    return el("tr",{},el("td",{className:"num"},span(f)),el("td",{className:"soft"},f.no),el("td",{className:"num"+(x?.price&&f.no===hot?" min":"")},x?.price?cost(x):""))})));
+}
+function flightBlock(t){
+  const o=times(cur,t.dep),b=times(cur,t.dep,"back"),priced=hasFlights(cur);
+  if(!o.out.length)return[el("h3",{},"航班時段"),el("p",{className:"soft"},"還沒查到，下次更新後會出現。")];
+  const name=(side,none)=>sel[side]?`搭配${side==="out"?"去程":"回程"} ${sel[side]} `:none;
+  return[el("h3",{},"去程"+(priced?`，${name("back","搭配最便宜的回程")}的總價`:"")),flightRows(o.out,t,"out"),
+    ...(b.back.length?[el("h3",{},"回程"+(priced?`，${name("out","搭配最便宜的去程")}的總價`:"")),flightRows(b.back,t,"back")]:[]),
+    el("p",{className:"soft"},`時間都是當地時間，依 ${md(o.date)} 的班表`)];
 }
 
 function drawBoard(){
@@ -144,24 +242,24 @@ function drawBoard(){
       cls=d<0?"down":d>0?"up":"soft";
       note=b.length<7?`已追蹤 ${b.length} 天`:low.price<=min?"追蹤以來最低":"追蹤以來最低 "+nt(min);
     }
-    return el("button",{className:"route",type:"button",ariaPressed:String(key===cur),onclick(){cur=key;picked=null;draw()}},
+    return el("button",{className:"route",type:"button",ariaPressed:String(key===cur),onclick(){cur=key;picked=null;loadSel(key);draw()}},
       el("span",{},el("b",{},r.name),el("span",{className:"soft"},INFO[key].line)),
       el("span",{className:"num price"},low?nt(low.price):"—"),
-      el("span",{className:"r-date"},low?`${wd(low.dep)}–${wd(low.ret)}`:"",el("br"),el("span",{className:"soft"},INFO[key].when)),
+      el("span",{className:"r-date"},low?`${wd(low.dep)}–${wd(low.ret)}`:"",el("br"),el("span",{className:"soft"},low&&brief(key,low)||INFO[key].when)),
       el("span",{className:"r-diff"},el("span",{className:cls},diff),el("br"),el("span",{className:"soft"},note)));
   }));
 }
 
 function draw(){
-  drawBoard();
-  const r=data.routes[cur],noHol=$("noHoliday").checked;
-  const all=trips(cur),list=all.filter(t=>!(noHol&&t.hol)),low=lowest(list);
+  drawBoard();drawFlights();
+  const r=data.routes[cur],some=sel.out||sel.back,who=r.name+(some?" "+[sel.out&&"去 "+sel.out,sel.back&&"回 "+sel.back].filter(Boolean).join("、"):""),noHol=$("noHoliday").checked;
+  const all=trips(cur,sel),list=all.filter(t=>!(noHol&&t.hol)),low=lowest(list);
   const saved=store.get("target-"+cur)||"";if(document.activeElement!==$("target"))$("target").value=saved;
   const target=+saved||0;
-  const sel=list.find(t=>t.dep===picked)||low;
+  const day=list.find(t=>t.dep===picked)||low;
   const sorted=list.filter(t=>t.price).map(t=>t.price).sort((a,b)=>a-b);
   const bin=p=>Math.min(5,1+Math.floor(sorted.indexOf(p)/sorted.length*5));
-  $("calTitle").textContent=`${r.name}，每個出發日的票價`;
+  $("calTitle").textContent=`${who}，每個出發日的票價`;
   const hits=target?list.filter(t=>t.price&&t.price<=target).length:0;
   $("hits").textContent=target?(hits?`有 ${hits} 組日期到價，價格加了底線`:"目前沒有日期到價"):"";
 
@@ -170,33 +268,35 @@ function draw(){
   for(let t=+first+((want-first.getUTCDay()+7)%7)*DAY;new Date(t).getUTCFullYear()===2027;t+=7*DAY){
     const s=new Date(t).toISOString().slice(0,10);(months[+s.slice(5,7)]??=[]).push(s)}
   $("cal").replaceChildren(...Object.entries(months).filter(([,ds])=>ds.some(x=>x>today)).map(([m,ds])=>el("div",{className:"month"},el("span",{},m+"月"),...ds.map(dep=>{
-    const t=all.find(x=>x.dep===dep),day=String(+dep.slice(8));
+    const t=all.find(x=>x.dep===dep),num=String(+dep.slice(8));
     const hide=t&&noHol&&t.hol;
-    if(!t||!t.price||hide)return el("div",{className:"cell none"},el("small",{},day),el("small",{},dep<=today?"已過":hide?"連假":!t?"未開放":"無票價"));
+    if(!t||!t.price||hide)return el("div",{className:"cell none"},el("small",{},num),el("small",{},dep<=today?"已過":hide?"連假":!t?(dep>data.horizon?"未開放":"待查"):"無票價"));
     const k=bin(t.price);
-    const n=el("button",{type:"button",className:"cell"+(t===low?" low":"")+(target&&t.price<=target?" hit":""),ariaPressed:String(t===sel),
+    const n=el("button",{type:"button",className:"cell"+(k===1?" cheap":"")+(t===low?" low":"")+(target&&t.price<=target?" hit":""),ariaPressed:String(t===day),
       ariaLabel:`${wd(dep)}出發，${nt(t.price)}${t.hol?"，"+t.hol+"連假":""}`,title:`${wd(dep)}–${wd(t.ret)}${t.hol?"，"+t.hol+"連假":""}`,
       onclick(){picked=dep;draw();$("cal").querySelector("[aria-pressed=true]")?.focus({preventScroll:true});if(innerWidth<=860)$("detail").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"nearest"})}},
-      el("small",{},day+(t.hol?" 連":"")),el("span",{className:"num"},t.price.toLocaleString("en-US")));
-    n.style.cssText=`--bgc:var(--c${k});--fgc:var(--t${k})`;return n}))));
+      el("small",{},num+(t.hol?" 連":"")),el("span",{className:"num"},t.price.toLocaleString("en-US")));
+    if(k>1)n.style.cssText=`--bgc:var(--c${k});--fgc:var(--t${k})`;return n}))));
 
-  drawDetail(sel,low);
-  $("trendTitle").textContent=`${r.name}最低價走勢`;
-  chart($("trend"),r.best.map(b=>({x:b[0],y:b[1],note:wd(b[2])+"出發"})),190);
-  $("top").replaceChildren(...list.filter(t=>t.price).sort((a,b)=>a.price-b.price).slice(0,5).map(t=>el("li",{},el("button",{type:"button",onclick(){picked=t.dep;draw();$("detail").scrollIntoView({block:"nearest"})}},el("span",{},`${wd(t.dep)}–${wd(t.ret)}`,t.hol?el("span",{className:"soft"}," "+t.hol):""),el("span",{className:"num"},nt(t.price))))));
+  drawDetail(day,low,day&&bin(day.price)===1);
+  $("trendTitle").textContent=`${who} 最低價走勢`;
+  chart($("trend"),some?history(all):r.best.map(b=>({x:b[0],y:b[1],note:wd(b[2])+"出發"})),190);
+  $("lowTitle").textContent=`${who}${!some&&hasFlights(cur)?" 不分時段":""}，最便宜的日期`;
+  $("top").replaceChildren(...list.filter(t=>t.price).sort((a,b)=>a.price-b.price).slice(0,5).map(t=>el("li",{},el("button",{type:"button",ariaPressed:String(t===day),onclick(){picked=t.dep;draw();$("detail").scrollIntoView({block:"nearest"})}},el("span",{className:"num"},cost(t)),el("span",{},`${md(t.dep)}–${md(t.ret)}`,t.hol?el("span",{className:"soft"}," "+t.hol):""),el("small",{},some?"最近查價 "+md(t.checked):brief(cur,t)||"最近查價 "+md(t.checked))))));
 }
 
-function drawDetail(t,low){
+function drawDetail(t,low,cheap){
   const box=$("detail");
   if(!t){box.replaceChildren(el("p",{},"這個條件下還沒有票價。"));return}
   const h=t.hist.filter(x=>x[1]),ps=h.map(x=>x[1]),gap=t.price-low.price;
   const c=el("div",{className:"chart"});
   box.replaceChildren(
     el("h2",{},`${wd(t.dep)}–${wd(t.ret)}`),
-    el("p",{className:"num big"},nt(t.price)),
+    el("p",{className:"num big"+(cheap?" cheap":"")},cost(t)),
     el("p",{className:"soft"},gap?`比最便宜的日期多 ${nt(gap)}`:"目前最便宜的日期"),
     el("dl",{},el("dt",{},"記錄最低"),el("dd",{className:"num"},nt(Math.min(...ps))),el("dt",{},"記錄最高"),el("dd",{className:"num"},nt(Math.max(...ps))),
       el("dt",{},"最近查價"),el("dd",{},md(t.checked)),...(t.hol?[el("dt",{},"連假"),el("dd",{},t.hol)]:[])),
+    ...flightBlock(t),
     el("h3",{},"這組日期的價格變化"),c,
     el("div",{className:"links"},el("a",{href:googleLink(cur,t),target:"_blank",rel:"noopener"},"在 Google 航班查看"),el("a",{href:"https://www.china-airlines.com/tw/zh",target:"_blank",rel:"noopener"},"華航官網")));
   const pts=h.map(x=>({x:x[0],y:x[1]}));
@@ -248,7 +348,7 @@ let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>data&&d
   if(data.demo)notice("這是示意資料，不是真實票價。");
   else if(age>2)notice(`票價已經 ${Math.floor(age)} 天沒有更新，到 GitHub 的 Actions 頁面查看執行記錄。`);
   else if(data.errors?.length)notice("最近一次更新有部分查詢失敗："+data.errors[0]);
-  $("content").hidden=false;draw();
+  loadSel(cur);$("content").hidden=false;draw();
 })();
 </script>
 </body>
