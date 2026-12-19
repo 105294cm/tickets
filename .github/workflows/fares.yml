@@ -2,12 +2,22 @@ name: 更新華航票價
 
 on:
   schedule:
-    - cron: "17 22 * * *"   # 每天台灣時間 06:17
+    # 每天都會檢查，但只有 fetch_fares.py 裡 update_days 的日子才會查票價
+    # 免費方案每小時最多 50 次，所以隔 90 分鐘跑第二批
+    - cron: "17 22 * * *"   # 台灣時間 06:17
+    - cron: "47 23 * * *"   # 台灣時間 07:47
     - cron: "17 3 16 * *"   # 每月 16 日會員日，台灣時間 11:17
+    - cron: "47 4 16 * *"   # 每月 16 日會員日，台灣時間 12:47
   workflow_dispatch:        # 也可以手動按 Run workflow
+    inputs:
+      test_notice:
+        description: 只寄一則測試通知，不查票價
+        type: boolean
+        default: false
 
 permissions:
   contents: write
+  issues: write             # 新低價時開一則 issue 通知你
 
 concurrency:
   group: fares
@@ -21,6 +31,7 @@ jobs:
       - name: 抓票價
         env:
           SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
+          TEST_NOTICE: ${{ inputs.test_notice }}
         run: python3 fetch_fares.py
       - name: 存回 repo
         if: always()
@@ -33,3 +44,12 @@ jobs:
           git commit -m "更新票價"
           git pull --rebase
           git push
+      - name: 新低價通知
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f "$RUNNER_TEMP/notice_body.md" ] || exit 0
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "$(cat "$RUNNER_TEMP/notice_title.txt")" \
+            --body-file "$RUNNER_TEMP/notice_body.md"
