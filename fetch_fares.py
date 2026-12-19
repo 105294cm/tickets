@@ -49,6 +49,16 @@ PROMOS = [
 ]
 MEMBER_DAY = 16           # 每月會員日；有時早上 10 點才開賣，所以當天改在 11 點多查
 NOTIFY_DROP = 0.01        # 比歷史低價再便宜 1% 以上才通知，避免差幾塊錢也跳出來
+# 連假降價通知：行程碰到連假的日期，票價比追蹤以來的高點低 25% 以上就通知
+HOLIDAY_DROP = 0.25
+HOLIDAY_AGAIN = 0.05      # 通知過之後，要再便宜 5% 才會再通知一次
+HOLIDAYS = [              # 和 index.html 的 HOL 相同（人事行政總處公告的 2027 年連假）
+    ("元旦", "2027-01-01", "2027-01-03"), ("春節", "2027-02-04", "2027-02-10"),
+    ("228", "2027-02-27", "2027-03-01"), ("清明", "2027-04-03", "2027-04-06"),
+    ("勞動節", "2027-04-30", "2027-05-02"), ("國慶", "2027-10-09", "2027-10-11"),
+    ("光復節", "2027-10-23", "2027-10-25"), ("行憲紀念日", "2027-12-24", "2027-12-26"),
+    ("跨年", "2027-12-31", "2028-01-02"),
+]
 # 航空公司的班表分夏季、冬季，起飛時間可能不同
 SUMMER = (dt.date(2027, 3, 28), dt.date(2027, 10, 30))
 # ------------------------------------------------------------------------
@@ -348,8 +358,41 @@ def md(x):
     return f"{int(x[5:7])}/{int(x[8:])}"
 
 
+def holiday_of(dep, ret):
+    return next((n for n, a, b in HOLIDAYS if a <= ret and b >= dep), None)
+
+
+def holiday_drops(data, today):
+    """今天查到、比高點低 HOLIDAY_DROP 以上的連假行程。
+
+    高點只看實際查到的價格，不算換航班時推算的起點。
+    通知過的價格記在 alert；票價回到高點的八成以上才重新計算，避免在門檻附近來回時一直通知。"""
+    out = []
+    for k in ROUTES:
+        for dep, t in sorted(data["routes"][k]["trips"].items()):
+            name, price = holiday_of(dep, t["ret"]), t["price"]
+            if not name or not price or t["checked"] != str(today) or dep <= str(today):
+                continue
+            real = [(h[1], h[0]) for h in t["hist"] if h[1] and len(h) == 2]
+            if not real:
+                continue
+            top = max(real)[0]
+            since = min(day for p, day in real if p == top)
+            if price > top * (1 - HOLIDAY_DROP + 0.05):
+                t.pop("alert", None)
+            if price > top * (1 - HOLIDAY_DROP):
+                continue
+            if t.get("alert") and price > t["alert"] * (1 - HOLIDAY_AGAIN):
+                continue
+            t["alert"] = price
+            out.append({"route": ROUTES[k]["name"], "name": name, "dep": dep, "ret": t["ret"],
+                        "price": price, "top": top, "since": since,
+                        "off": int((1 - price / top) * 100 + 1e-9)})
+    return sorted(out, key=lambda x: -x["off"])
+
+
 def write_notice(before, data, today):
-    """有新低價就寫出通知內容，由 workflow 在 repo 開一則 issue。"""
+    """有新低價或連假降價就寫出通知內容，由 workflow 在 repo 開一則 issue。"""
     heads, lines = [], []
     for k, low in route_lows(data).items():
         if not (low and before.get(k) and low <= before[k] * (1 - NOTIFY_DROP)):
@@ -363,8 +406,18 @@ def write_notice(before, data, today):
         lines += [f"### {name}：{low:,} 元", f"先前的低價是 {before[k]:,} 元，便宜了 {before[k] - low:,} 元。", ""]
         lines += [f"- {md(dep)} 去，{md(ret)} 回：{price:,} 元" for price, dep, ret in hits[:10]]
         lines += ([f"- 還有 {len(hits) - 10} 個日期"] if len(hits) > 10 else []) + [""]
-    if heads:
-        send_notice("新低價：" + "、".join(heads), lines)
+    title = ["新低價：" + "、".join(heads)] if heads else []
+    drops = holiday_drops(data, today)
+    if drops:
+        title.insert(0, "連假降價：" + "、".join(
+            f"{x['route']}{x['name']} {x['price']:,} 元（降 {x['off']}%）" for x in drops[:3])
+            + (f"等 {len(drops)} 個日期" if len(drops) > 3 else ""))
+        lines = ["### 連假降價", ""] + [
+            f"- {x['route']}{x['name']}，{md(x['dep'])} 去，{md(x['ret'])} 回：**{x['price']:,} 元**，"
+            f"比 {md(x['since'])} 的高點 {x['top']:,} 元便宜 {x['top'] - x['price']:,} 元（降 {x['off']}%）"
+            for x in drops] + [""] + lines
+    if title:
+        send_notice("；".join(title), lines)
 
 
 def send_notice(title, lines):
@@ -461,7 +514,7 @@ def save(data):
 
 def main():
     if os.environ.get("TEST_NOTICE") == "true":
-        send_notice("測試通知", ["看到這則通知，代表新低價通知設定成功。這次沒有查詢票價。", ""])
+        send_notice("測試通知", ["看到這則通知，代表通知設定成功。這次沒有查詢票價。", ""])
         return 0
     key = os.environ.get("SERPAPI_KEY", "").strip()
     if not key:
