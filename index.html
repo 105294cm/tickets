@@ -30,6 +30,11 @@ button,input,a{font:inherit;color:inherit}
 .route b{display:block;font-size:16px;font-weight:500}.route .num{font-size:22px}
 .route[aria-pressed=true]{border-color:var(--price);color:var(--price)}.route[aria-pressed=true] b{font-weight:700}
 .route:hover{color:var(--ink)}
+/* 捲動月曆時，航線和目前選的票價固定在最上面 */
+#pinned{position:sticky;top:0;z-index:5;background:var(--bg);margin:0 -14px;padding:6px 14px 12px;border-bottom:1px solid var(--line)}
+html{scroll-padding-top:260px}
+@media(min-width:361px){.when{white-space:nowrap}}
+@media(max-height:520px){#pinned{position:static}html{scroll-padding-top:0}}
 /* 時段 */
 #flights{margin-top:18px;display:grid;gap:8px}
 .row{display:grid;grid-template-columns:44px 1fr;align-items:start}.row>span{line-height:38px;color:var(--soft);font-size:15px}
@@ -38,7 +43,7 @@ button,input,a{font:inherit;color:inherit}
 .flight:hover{border-color:var(--ink)}
 .flight[aria-pressed=true]{background:var(--price);border-color:var(--price);color:var(--bg)}
 /* 結果 */
-#answer{margin-top:22px;scroll-margin-top:12px}
+#answer{margin-top:16px}
 .main{display:flex;flex-wrap:wrap;gap:2px 28px;align-items:center}
 .big{font-size:46px;line-height:1.15;color:var(--price);white-space:nowrap}
 .when{font-size:18px;font-weight:700;line-height:1.5}
@@ -48,16 +53,16 @@ button,input,a{font:inherit;color:inherit}
 .record{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:15px}.record b{font-size:18px;color:var(--price)}
 .plain{background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 /* 月曆 */
-.calhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;margin:26px 0 6px}
+.calhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;margin:16px 0 6px}
 .calhead label{display:flex;gap:7px;align-items:center;min-height:32px;font-size:14px}
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--price)}
 .month{display:grid;grid-template-columns:44px repeat(5,minmax(0,1fr));gap:4px;border-top:1px solid var(--line);padding:4px 0}
 .month>span{align-self:center;font-size:14px;color:var(--soft)}
 .cell{min-height:44px;border:0;border-radius:4px;padding:3px 8px;text-align:left;background:none;line-height:1.25;cursor:pointer;display:block}
-.cell small{display:block;font-size:12px;color:var(--soft)}.cell .num{font-size:17px}
+.cell small{display:block;font-size:12px;color:var(--soft)}.cell .num{font-size:17px;font-weight:500;color:var(--soft)}
 button.cell:hover{background:var(--panel)}
 .cell[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}
-.cell.cheap{background:var(--tint);color:var(--low)}.cell.cheap small{color:var(--low)}.cell.cheap:hover{background:var(--tint)}
+.cell.cheap .num,.cell.cheap small{color:var(--low)}.cell.cheap .num{font-weight:600}
 .cell.none{cursor:default}.cell.none span{color:var(--line);font-size:15px}
 #key{margin-top:8px}
 /* 更多 */
@@ -69,7 +74,8 @@ summary{cursor:pointer;padding:12px 0;font-weight:500}details>div{padding-bottom
 footer{padding-top:20px;padding-bottom:40px;font-size:13px;color:var(--soft)}
 [hidden]{display:none!important}
 @media(max-width:560px){main,header,footer{padding-left:14px;padding-right:14px}
-.big{font-size:40px}.go{margin:8px 0 0;width:100%;text-align:center}.route .num{font-size:20px}
+.main{display:grid;grid-template-columns:auto 1fr auto;gap:0 8px}.big{font-size:25px}.when{font-size:14px}.main>div{font-size:14px;line-height:1.4}.go{margin:0;padding:8px 10px;font-size:14px}
+#answer{margin-top:10px}#answer>.soft{font-size:13px;line-height:1.45}.record{margin-top:6px;padding-top:6px;font-size:13px;line-height:1.45}.record b{font-size:15px}.route{padding:4px 4px 6px}.route .num{font-size:19px}
 .month{grid-template-columns:34px repeat(5,minmax(0,1fr));gap:2px}.cell{padding:3px 5px}.cell .num{font-size:16px}.flight{padding:4px 11px}}
 </style>
 </head>
@@ -78,13 +84,15 @@ footer{padding-top:20px;padding-bottom:40px;font-size:13px;color:var(--soft)}
 <main>
   <p class="notice" id="notice" hidden></p>
   <div id="content" hidden>
+    <div id="pinned">
     <nav id="board" aria-label="航線"></nav>
     <section id="flights" aria-label="選時段"></section>
     <section id="answer" aria-live="polite"></section>
+    </div>
     <section>
       <div class="calhead"><h2 id="calTitle"></h2><label><input type="checkbox" id="noHoliday">不看連假</label></div>
       <div id="cal"></div>
-      <p class="soft" id="key">紅色是最低價，或只多 2% 以內的日期。「連」代表碰到連假</p>
+      <p class="soft" id="key">紅字是最低價，差不到 10 元視為同價。「連」代表碰到連假</p>
     </section>
     <details id="more"><summary>各航班價格與走勢</summary><div id="moreBody"></div></details>
   </div>
@@ -193,8 +201,8 @@ function draw(){
   drawBoard();drawFlights();
   const noHol=$("noHoliday").checked,all=trips(cur,sel),list=all.filter(t=>!(noHol&&t.hol)),low=lowest(list);
   const day=list.find(t=>t.dep===picked)||low;
-  // 很多日期會剛好同價，所以標「最低價和只多 2% 以內」，不用固定幾個
-  const cheap=new Set(list.filter(t=>t.price&&t.price<=low.price*1.02).map(t=>t.dep));
+  // 只標最低價；同價的日期都標
+  const cheap=new Set(list.filter(t=>tied(t,low)).map(t=>t.dep));
   $("calTitle").textContent=cur==="seattle"?"每週四出發的票價":"每週五出發的票價";
 
   // 所有週次都畫出來，還沒有票價的留一條橫線
@@ -206,7 +214,7 @@ function draw(){
     if(!t?.price)return el("div",{className:"cell none",title:dep<=today?"已過":holiday(dep,dep)&&noHol?"連假":t?"沒有票價":dep>data.horizon?"還沒開賣":"還沒查到"},el("small",{},num),el("span",{},"–"));
     return el("button",{type:"button",className:"cell"+(cheap.has(dep)?" cheap":""),ariaPressed:String(t===day),
       ariaLabel:`${wd(dep)}出發，${cost(t)}${t.hol?"，"+t.hol+"連假":""}`,
-      onclick(){picked=dep;draw();$("cal").querySelector("[aria-pressed=true]")?.focus({preventScroll:true});$("answer").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"nearest"})}},
+      onclick(){picked=dep;draw();$("cal").querySelector("[aria-pressed=true]")?.focus({preventScroll:true})}},
       el("small",{},num+(t.hol?" 連":"")),el("span",{className:"num"},t.price.toLocaleString("en-US")))}))));
 
   drawAnswer(day,low,list);drawMore(day,all);
@@ -229,21 +237,23 @@ function nextUpdate(){
 // 開始追蹤以來出現過的最低價，包含已經過去的出發日
 const minOf=t=>t.min||t.hist.filter(x=>x[1]).map(x=>[x[1],x[0]]).sort((a,b)=>a[0]-b[0]||(a[1]<b[1]?-1:1))[0];
 function recordLow(){
-  return Object.entries(tripMap(cur,sel)).map(([dep,t])=>({dep,est:t.est,m:minOf(t)})).filter(x=>x.m).sort((a,b)=>a.m[0]-b.m[0]||(a.m[1]<b.m[1]?-1:1))[0];
+  return Object.entries(tripMap(cur,sel)).map(([dep,t])=>({dep,est:t.est,m:minOf(t)})).filter(x=>x.m).sort((a,b)=>a.m[0]-b.m[0]||(a.m[2]||0)-(b.m[2]||0)||(a.m[1]<b.m[1]?-1:1))[0];
 }
 
+// 票價常因進位差幾塊錢，差不到 10 元視為同價
+const tied=(t,low)=>!!t.price&&t.price-low.price<10;
 function drawAnswer(t,low,list){
   const box=$("answer");
   if(!t){box.replaceChildren(el("p",{},"還沒有票價，下次更新後會出現。"));return}
   // 沒指定航班時，同價的班次都列出來
   const pick=side=>{const fs=times(cur,t.dep,side)[side];const no=sel[side]||data.routes[cur].fix?.[side==="out"?0:1];if(no)return fs.filter(f=>f.no===no);
     const p=f=>tracked(cur,f.no)?.trips[t.dep]?.price,best=bestOf(cur,t.dep,side);return fs.filter(f=>f===best||best&&p(f)&&p(f)===p(best)).sort((a,b)=>a.dep<b.dep?-1:1)};
-  const say=side=>pick(side).map(f=>clock(f.dep)).join(" 或 "),o=say("out"),b=say("back"),same=list.filter(x=>x.price===low.price).length;
+  const say=side=>pick(side).map(f=>clock(f.dep)).join(" 或 "),o=say("out"),b=say("back"),same=list.filter(x=>tied(x,low)).length;
   box.replaceChildren(
     el("div",{className:"main"},el("span",{className:"num big"},cost(t)),
       el("div",{},el("div",{className:"when"},`${wd(t.dep)}–${wd(t.ret)}`),el("div",{},[o&&`去 ${o}`,b&&`回 ${b}`].filter(Boolean).join("，"))),
       el("a",{className:"go",href:googleLink(cur,t),target:"_blank",rel:"noopener"},"查看機票")),
-    el("p",{className:"soft"},(t.price===low.price?(same>1?`最低價，共有 ${same} 個日期同價`:"最低價"):`比最低價多 ${nt(t.price-low.price)}，`),...(t.price===low.price?[]:[el("button",{type:"button",className:"plain",onclick(){picked=null;draw()}},"回到最低價")]),`，${md(t.checked)} 查價${during(t.checked)}，下次 ${md(nextUpdate())}`,t.est?"。「約」是用去程、回程各自的價格推算的":""));
+    el("p",{className:"soft"},(tied(t,low)?(same>1?`最低價，共有 ${same} 個日期同價`:"最低價"):`比最低價多 ${nt(t.price-low.price)}，`),...(tied(t,low)?[]:[el("button",{type:"button",className:"plain",onclick(){picked=null;draw()}},"回到最低價")]),`，${md(t.checked)} 查價${during(t.checked)}，下次 ${md(nextUpdate())}`,t.est?"。「約」是用去程、回程各自的價格推算的":""));
   const p=promoOn(t.checked);
   if(p&&!p.est&&p.to<today)box.append(el("p",{className:"soft"},`${p.name}已經結束，這個價格可能已經變動。`));
   const rec=recordLow(),start=Object.values(data.routes[cur].trips).map(x=>x.hist[0]?.[0]).filter(Boolean).sort()[0];
