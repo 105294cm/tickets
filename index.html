@@ -32,7 +32,7 @@ button,input,a{font:inherit;color:inherit}
 .route:hover{color:var(--ink)}
 /* 捲動月曆時，航線和目前選的票價固定在最上面 */
 #pinned{position:sticky;top:0;z-index:5;background:var(--bg);margin:0 -14px;padding:6px 14px 12px;border-bottom:1px solid var(--line)}
-html{scroll-padding-top:260px}
+html{scroll-padding-top:260px;overflow-anchor:none}
 @media(min-width:361px){.when{white-space:nowrap}}
 @media(max-height:520px){#pinned{position:static}html{scroll-padding-top:0}}
 /* 時段 */
@@ -214,7 +214,11 @@ function draw(){
     if(!t?.price)return el("div",{className:"cell none",title:dep<=today?"已過":holiday(dep,dep)&&noHol?"連假":t?"沒有票價":dep>data.horizon?"還沒開賣":"還沒查到"},el("small",{},num),el("span",{},"–"));
     return el("button",{type:"button",className:"cell"+(cheap.has(dep)?" cheap":""),ariaPressed:String(t===day),
       ariaLabel:`${wd(dep)}出發，${cost(t)}${t.hol?"，"+t.hol+"連假":""}`,
-      onclick(){picked=dep;draw();$("cal").querySelector("[aria-pressed=true]")?.focus({preventScroll:true})}},
+      onclick(e){
+        // 點選後畫面不動：讓剛點的那格留在原本的位置
+        const was=e.currentTarget.getBoundingClientRect().top;picked=dep;draw();
+        const now=$("cal").querySelector("[aria-pressed=true]");now?.focus({preventScroll:true});
+        if(now)scrollBy({top:now.getBoundingClientRect().top-was,behavior:"instant"})}},
       el("small",{},num+(t.hol?" 連":"")),el("span",{className:"num"},t.price.toLocaleString("en-US")))}))));
 
   drawAnswer(day,low,list);drawMore(day,all);
