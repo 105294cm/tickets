@@ -27,7 +27,7 @@
 .v-singapore{--s1:#0c2233;--s2:#1f4a55;--a:#1d4652;--b:#183b47;--c:#112d38;--d:#0b212a;--w:#193e4d;--sun:#e9d7a6}
 .v-seattle{--s1:#101d30;--s2:#2b4457;--a:#2c465a;--b:#22394b;--c:#182b39;--d:#101f2a;--w:#3b566b}}
 @media(prefers-reduced-motion:reduce){.scene,.wash{transition:none}}
-#sheet{position:relative;max-width:760px;margin:0 auto 40px;background:var(--bg);border-radius:6px;clip-path:inset(0 round 6px)}
+#sheet{position:relative;max-width:760px;margin:0 auto 40px;background:var(--bg);border-radius:6px}
 /* 票價底下的淡淡風景：固定在畫面下緣，數字捲過去 */
 .wash{position:fixed;left:50%;bottom:0;width:min(760px,100%);aspect-ratio:1600/800;transform:translateX(-50%);opacity:0;transition:opacity .5s;pointer-events:none;-webkit-mask:linear-gradient(transparent,#000 45%);mask:linear-gradient(transparent,#000 45%)}
 .wash.on{opacity:.17}.wash svg{display:block;width:100%;height:100%}
@@ -52,7 +52,10 @@ button,input,a{font:inherit;color:inherit}
 #pinned{position:sticky;top:0;z-index:5;background:var(--bg);margin:0 -20px;padding:6px 20px 12px;border-radius:6px 6px 0 0;border-bottom:1px solid var(--line)}
 html{scroll-padding-top:260px;overflow-anchor:none}
 @media(min-width:361px){.when{white-space:nowrap}}
-@media(max-height:520px){#pinned{position:static}html{scroll-padding-top:0}}
+#pinned.fix{position:fixed;left:0;right:0;margin:0 auto;max-width:760px}
+/* 螢幕較矮的手機：固定區只留航線和票價；橫放時才不固定 */
+@media(max-height:600px){#pinned .record,#pinned .note{display:none}#pinned{padding-bottom:8px}}
+@media(max-height:450px) and (orientation:landscape){#pinned{position:static}html{scroll-padding-top:0}}
 /* 時段 */
 #flights{margin-top:18px;display:grid;gap:8px}
 .row{display:grid;grid-template-columns:44px 1fr;align-items:start}.row>span{line-height:38px;color:var(--soft);font-size:15px}
@@ -141,7 +144,7 @@ const HOL=[["元旦","2027-01-01","2027-01-03"],["春節","2027-02-04","2027-02-
 const holiday=(dep,ret)=>(HOL.find(h=>h[1]<=ret&&h[2]>=dep)||[])[0];
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 // 瀏覽器常會留著舊版網頁：和線上的檔案比對，不同就重新載入一次
-const VERSION="2026-12-19e";
+const VERSION="2026-12-19f";
 fetch(location.pathname+"?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(t=>{
   const m=t.match(/const VERSION="([^"]+)"/);
   if(m&&m[1]!==VERSION&&!location.search.includes(m[1]))location.replace(location.pathname+"?v="+m[1]);
@@ -295,7 +298,7 @@ function drawAnswer(t,low,list){
       el("a",{className:"go",href:googleLink(cur,t),target:"_blank",rel:"noopener"},"查看機票")),
     el("p",{className:"soft"},(tied(t,low)?(same>1?`最低價，共有 ${same} 個日期同價`:"最低價"):`比最低價多 ${nt(t.price-low.price)}，`),...(tied(t,low)?[]:[el("button",{type:"button",className:"plain",onclick(){picked=null;draw()}},"回到最低價")]),`，${md(t.checked)} 查價${during(t.checked)}，下次 ${md(nextUpdate())}`,t.est?"。「約」是用去程、回程各自的價格推算的":""));
   const p=promoOn(t.checked);
-  if(p&&!p.est&&p.to<today)box.append(el("p",{className:"soft"},`${p.name}已經結束，這個價格可能已經變動。`));
+  if(p&&!p.est&&p.to<today)box.append(el("p",{className:"soft note"},`${p.name}已經結束，這個價格可能已經變動。`));
   const rec=recordLow(),start=Object.values(data.routes[cur].trips).map(x=>x.hist[0]?.[0]).filter(Boolean).sort()[0];
   if(rec&&rec.m[0]>=t.price)box.append(el("p",{className:"record"},`目前就是歷史低價，從 ${md(start)} 開始記錄`));
   else if(rec)box.append(el("p",{className:"record"},"歷史低價 ",el("b",{className:"num"},cost({price:rec.m[0],est:rec.est||rec.m[2]})),` ${md(rec.m[1])} 查到${during(rec.m[1])}，${md(rec.dep)} 出發。從 ${md(start)} 開始記錄`));
@@ -344,6 +347,15 @@ function chart(box,pts,H){
   s.addEventListener("pointermove",show);s.addEventListener("pointerdown",show);s.addEventListener("pointerleave",hide);
 }
 
+// 有些手機瀏覽器的 sticky 會失效：發現上方欄位被捲走時，改用 fixed 固定
+const gap=el("div",{hidden:true}),short=matchMedia("(max-height:450px) and (orientation:landscape)");
+function keepPinned(){
+  const p=$("pinned"),on=p.classList.contains("fix");
+  if(on?short.matches||gap.getBoundingClientRect().top>0:false){p.classList.remove("fix");gap.hidden=true}
+  else if(!on&&!short.matches&&p.getBoundingClientRect().top<-2&&$("content").getBoundingClientRect().bottom>p.offsetHeight+2){p.before(gap);gap.hidden=false;p.classList.add("fix")}
+  if(!gap.hidden)gap.style.height=p.offsetHeight+"px";
+}
+addEventListener("scroll",keepPinned,{passive:true});addEventListener("resize",keepPinned);
 function notice(t){$("notice").textContent=t;$("notice").hidden=!t}
 $("noHoliday").onchange=draw;
 $("more").ontoggle=draw;
