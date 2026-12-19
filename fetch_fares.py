@@ -38,6 +38,16 @@ MAX_FAILS_IN_A_ROW = 3
 MAX_EMPTY = 4             # 同一段月曆空白這麼多次，才相信真的沒有票價
 TRACK_SIDES = ("out", "back")   # 逐航班追蹤去程和回程；只留 "out" 可以省一半查詢量
 TIMES_REFRESH_DAYS = 30   # 航班時刻隔幾天重新確認
+# 華航促銷檔期（名稱、開始、結束、是否為預估）。官方公布後把日期改掉、True 改成 False
+PROMOS = [
+    ("週年慶", "2026-12-11", "2026-12-18", False),
+    ("春季線上旅展", "2027-05-14", "2027-06-06", True),
+    ("秋季線上旅展", "2027-10-15", "2027-11-10", True),
+    ("週年慶", "2027-12-11", "2027-12-18", True),
+]
+MEMBER_DAY = 16           # 每月會員日；有時早上 10 點才開賣，所以當天排在 11 點多查
+PROMO_EXTRA_MEMBER = 14   # 會員日多查幾次
+PROMO_EXTRA_SEASON = 6    # 大檔前 8 天，每天多查幾次
 # 航空公司的班表分夏季、冬季，起飛時間可能不同
 SUMMER = (dt.date(2027, 3, 28), dt.date(2027, 10, 30))
 # ------------------------------------------------------------------------
@@ -102,6 +112,21 @@ def check_error(res):
 
 def d(s):
     return dt.date.fromisoformat(s)
+
+
+def promo_list():
+    days = [("會員日", f"{YEAR}-{m:02d}-{MEMBER_DAY}", f"{YEAR}-{m:02d}-{MEMBER_DAY}", False)
+            for m in range(1, 13)]
+    return [{"name": n, "from": a, "to": b, "est": e} for n, a, b, e in PROMOS + days]
+
+
+def promo_extra(today):
+    """今天因為促銷要多查幾次。"""
+    if today.day == MEMBER_DAY:
+        return PROMO_EXTRA_MEMBER
+    if any(0 <= (today - d(a)).days < 8 and today <= d(b) for _, a, b, _ in PROMOS):
+        return PROMO_EXTRA_SEASON
+    return 0
 
 
 def season(day):
@@ -186,7 +211,10 @@ def pick_jobs(jobs, data, today, left, renewal):
         days_left = max(1, (d(renewal[:10]) - today).days)
     elif data.get("cycle_start"):
         days_left = max(1, 30 - (today - d(data["cycle_start"])).days)
-    pace = max(1, left // days_left) if left > 0 else 0
+    # 這一期額度內還會遇到會員日的話，先把那天要多查的次數留下來
+    ahead = any((today + dt.timedelta(days=i)).day == MEMBER_DAY for i in range(1, days_left))
+    usable = left - (PROMO_EXTRA_MEMBER if ahead else 0)
+    pace = max(1, usable // days_left) if usable > 0 else 0
 
     groups = {}
     for j in jobs:
@@ -206,6 +234,13 @@ def pick_jobs(jobs, data, today, left, renewal):
 
     old = [j for j in jobs if j["id"] not in fresh_ids and d(tried[j["id"]]) < today]
     old.sort(key=overdue, reverse=True)
+    if promo_extra(today):
+        # 促銷日先查各航班最便宜的區段，看有沒有降價
+        wave = {}
+        for g in groups.values():
+            for i, j in enumerate(g):
+                wave[j["id"]] = i if "nos" in j else i // 3
+        old.sort(key=lambda j: wave[j["id"]])
     return fresh, old, pace, days_left
 
 
@@ -316,6 +351,9 @@ def record(trips, dep, ret, price, today):
         h.pop()
     if not h or h[-1][1] != price:      # 只在價格變動時多記一筆
         h.append([str(today), price])
+    # 歷史低價另外保存，同一天查很多次也不會漏掉低點
+    if price and (not t.get("min") or price < t["min"][0]):
+        t["min"] = [price, str(today)]
 
 
 def update_any(route, rd, dates, today):
@@ -391,6 +429,11 @@ def load():
         rd = data["routes"].setdefault(key, {"trips": {}, "best": []})
         rd.setdefault("times", {})
         rd.setdefault("flights", {})
+        for group in [rd["trips"]] + [f["trips"] for f in rd["flights"].values()]:
+            for t in group.values():            # 舊版沒有存歷史低價，從變動記錄補
+                seen = [(p, day) for day, p in t["hist"] if p]
+                if seen and not t.get("min"):
+                    t["min"] = list(min(seen))
         for t in rd["trips"].values():          # 舊版欄位
             t.pop("fl", None)
             t.pop("fl_try", None)
@@ -414,6 +457,10 @@ def main():
     now = dt.datetime.now(TAIPEI)
     today = now.date()
     data = load()
+    if (today.day == MEMBER_DAY and now.hour < 10
+            and os.environ.get("GITHUB_EVENT_NAME") == "schedule"):
+        print("今天是會員日，等 11 點多促銷開賣後再查")
+        return 0
 
     try:
         acc = http_json(ACCOUNT, {"api_key": key})
@@ -530,7 +577,12 @@ def main():
     jobs = build_jobs(data, today)
     drop_false_empty(jobs, data)
     fresh, old, pace, days_left = pick_jobs(jobs, data, today, left, acc.get("plan_renewal_date"))
-    pace = max(0, pace - spent)
+    extra = promo_extra(today)
+    if today.day != MEMBER_DAY:
+        extra = min(extra, left // 8)
+    if extra:
+        print(f"促銷期間，今天多查 {extra} 次")
+    pace = max(0, pace + extra - spent)
     print(f"全部 {len(jobs)} 個查詢，其中 {len(fresh)} 個還沒查過")
     # 補新日期時也留一點額度，免得到下次續期前完全不能更新
     run_prices(fresh, max(pace, left - 2 * days_left))
@@ -548,7 +600,7 @@ def main():
     live = {j["id"] for j in jobs}
     data["jobs"] = {k: v for k, v in data["jobs"].items() if k in live}
     data["empty"] = {k: v for k, v in data["empty"].items() if k in live}
-    data.update(errors=errors[:5], left=left, year=YEAR,
+    data.update(errors=errors[:5], left=left, year=YEAR, promos=promo_list(),
                 last_run=now.isoformat(timespec="minutes"),
                 horizon=str(today + dt.timedelta(days=HORIZON_DAYS)))
     save(data)

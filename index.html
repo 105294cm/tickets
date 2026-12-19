@@ -45,6 +45,7 @@ button,input,a{font:inherit;color:inherit}
 .go{margin-left:auto;background:var(--price);color:var(--bg);padding:8px 16px;border-radius:4px;text-decoration:none}
 .go:hover{background:var(--ink)}
 #answer>.soft{margin-top:4px}
+.record{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:15px}.record b{font-size:18px;color:var(--price)}
 .plain{background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 /* 月曆 */
 .calhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;margin:26px 0 6px}
@@ -211,6 +212,20 @@ function draw(){
   drawAnswer(day,low,list);drawMore(day,all);
 }
 
+// 某一天是不是在促銷檔期內
+const promoOn=day=>(data.promos||[]).find(p=>p.from<=day&&day<=p.to);
+const during=day=>{const p=promoOn(day);return p?`（${p.est?"往年"+p.name+"檔期":p.name+(p.from===p.to?"":"期間")}）`:""};
+function nextPromo(){
+  const now=promoOn(today);if(now)return now.est?`現在是往年${now.name}的檔期`:`${now.name}進行中`+(now.to>today?`，到 ${md(now.to)}`:"，今天截止");
+  const p=(data.promos||[]).filter(p=>p.from>today).sort((a,b)=>a.from<b.from?-1:1)[0];
+  return p?`下次促銷 ${p.est?"約 ":""}${md(p.from)} ${p.name}`:"";
+}
+// 開始追蹤以來出現過的最低價，包含已經過去的出發日
+const minOf=t=>t.min||t.hist.filter(x=>x[1]).map(x=>[x[1],x[0]]).sort((a,b)=>a[0]-b[0]||(a[1]<b[1]?-1:1))[0];
+function recordLow(){
+  return Object.entries(tripMap(cur,sel)).map(([dep,t])=>({dep,est:t.est,m:minOf(t)})).filter(x=>x.m).sort((a,b)=>a.m[0]-b.m[0]||(a.m[1]<b.m[1]?-1:1))[0];
+}
+
 function drawAnswer(t,low,list){
   const box=$("answer");
   if(!t){box.replaceChildren(el("p",{},"還沒有票價，下次更新後會出現。"));return}
@@ -222,7 +237,12 @@ function drawAnswer(t,low,list){
     el("div",{className:"main"},el("span",{className:"num big"},cost(t)),
       el("div",{},el("div",{className:"when"},`${wd(t.dep)}–${wd(t.ret)}`),el("div",{},[o&&`去 ${o}`,b&&`回 ${b}`].filter(Boolean).join("，"))),
       el("a",{className:"go",href:googleLink(cur,t),target:"_blank",rel:"noopener"},"查看機票")),
-    el("p",{className:"soft"},(t.price===low.price?(same>1?`最低價，共有 ${same} 個日期同價`:"最低價"):`比最低價多 ${nt(t.price-low.price)}，`),...(t.price===low.price?[]:[el("button",{type:"button",className:"plain",onclick(){picked=null;draw()}},"回到最低價")]),`，${md(t.checked)} 查價`,t.est?"。「約」是用去程、回程各自的價格推算的":""));
+    el("p",{className:"soft"},(t.price===low.price?(same>1?`最低價，共有 ${same} 個日期同價`:"最低價"):`比最低價多 ${nt(t.price-low.price)}，`),...(t.price===low.price?[]:[el("button",{type:"button",className:"plain",onclick(){picked=null;draw()}},"回到最低價")]),`，${md(t.checked)} 查價${during(t.checked)}`,t.est?"。「約」是用去程、回程各自的價格推算的":""));
+  const p=promoOn(t.checked);
+  if(p&&!p.est&&p.to<today)box.append(el("p",{className:"soft"},`${p.name}已經結束，這個價格可能已經變動。`));
+  const rec=recordLow(),start=Object.values(data.routes[cur].trips).map(x=>x.hist[0]?.[0]).filter(Boolean).sort()[0];
+  if(rec&&rec.m[0]>=t.price)box.append(el("p",{className:"record"},`目前就是歷史低價，從 ${md(start)} 開始記錄`));
+  else if(rec)box.append(el("p",{className:"record"},"歷史低價 ",el("b",{className:"num"},cost({price:rec.m[0],est:rec.est})),` ${md(rec.m[1])} 查到${during(rec.m[1])}，${md(rec.dep)} 出發。從 ${md(start)} 開始記錄`));
 }
 
 // 次要資訊都收在這裡，打開才畫
@@ -235,7 +255,7 @@ function drawMore(t,all){
   if(b.length)box.append(el("h3",{},`${md(t.ret)} 回程`+(priced?`，${name("out","搭配最便宜的去程")}`:"")),flightRows(b,t,"back"));
   const diff=Object.values(data.routes[cur].times||{}).flatMap(x=>x.diff||[]);
   if(t.est&&diff.length)box.append(el("p",{className:"soft"},`推算價和實際查到的組合價平均差 ${(diff.reduce((a,b)=>a+b)/diff.length).toFixed(1)}%`));
-  box.append(el("h3",{},`${md(t.dep)} 出發的價格變化`),c1,el("h3",{},"全年最低價的變化"),c2);
+  box.append(el("h3",{},`${md(t.dep)} 出發的價格變化`),el("p",{className:"soft"},`最低 ${nt(minOf(t)[0])}（${md(minOf(t)[1])}），最高 ${nt(Math.max(...t.hist.map(x=>x[1]||0)))}`),c1,el("h3",{},"全年最低價的變化"),c2);
   const pts=t.hist.filter(x=>x[1]).map(x=>({x:x[0],y:x[1]}));
   if(pts.length&&pts[pts.length-1].x<t.checked)pts.push({x:t.checked,y:t.price});
   chart(c1,pts,120);
@@ -260,7 +280,7 @@ function chart(box,pts,H){
   const tip=el("div",{className:"tip",hidden:true});box.append(s,tip);
   const show=e=>{const b=s.getBoundingClientRect(),mx=(e.clientX-b.left)/b.width*W;const p=pts.reduce((a,q)=>Math.abs(X(q.x)-mx)<Math.abs(X(a.x)-mx)?q:a);
     hair.setAttribute("x1",X(p.x));hair.setAttribute("x2",X(p.x));hair.setAttribute("visibility","visible");dot.setAttribute("cx",X(p.x));dot.setAttribute("cy",Y(p.y));
-    tip.replaceChildren(el("b",{className:"num"},nt(p.y)),` ${md(p.x)} 查價`,...(p.note?[el("br"),p.note]:[]));tip.hidden=false;
+    tip.replaceChildren(el("b",{className:"num"},nt(p.y)),` ${md(p.x)} 查價${during(p.x)}`,...(p.note?[el("br"),p.note]:[]));tip.hidden=false;
     tip.style.left=Math.min(W-75,Math.max(75,X(p.x)))/W*100+"%";tip.style.top=Y(p.y)-10+"px"};
   const hide=()=>{tip.hidden=true;hair.setAttribute("visibility","hidden");dot.setAttribute("cx",X(z.x));dot.setAttribute("cy",Y(z.y))};
   s.addEventListener("pointermove",show);s.addEventListener("pointerdown",show);s.addEventListener("pointerleave",hide);
@@ -282,7 +302,7 @@ let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>data&&d
   catch(e){notice(e==="new"?"還沒有票價資料。到 GitHub 的 Actions 頁面執行一次「更新華航票價」，完成後重新整理這裡。":location.protocol==="file:"?"請從 GitHub Pages 的網址打開，直接點開檔案會讀不到票價。":"讀不到票價資料，請稍後重新整理。");return}
   if(!data.updated_at){notice("最近一次更新沒有抓到票價。到 GitHub 的 Actions 頁面查看執行記錄。");return}
   const age=(Date.now()-new Date(data.updated_at))/DAY;
-  $("stamp").textContent=`${md(data.updated_at.slice(0,10))} ${data.updated_at.slice(11,16)} 更新`;
+  $("stamp").textContent=`${md(data.updated_at.slice(0,10))} ${data.updated_at.slice(11,16)} 更新`+(nextPromo()?`，${nextPromo()}`:"");
   if(data.demo)notice("這是示意資料，不是真實票價。");
   else if(age>2)notice(`票價已經 ${Math.floor(age)} 天沒有更新，到 GitHub 的 Actions 頁面查看執行記錄。`);
   else if(data.errors?.length)notice("最近一次更新有部分查詢失敗："+data.errors[0]);
