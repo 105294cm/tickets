@@ -3,10 +3,9 @@
 
 只用 Python 標準函式庫。金鑰從環境變數 SERPAPI_KEY 讀取，不會寫進檔案或記錄。
 
-- 先查每條航線各季班表有哪些航班（去程、回程各算一次搜尋）
-- 首爾、新加坡：每個航班各做月曆查詢，一次拿約兩個月，只留「週五去、週日回」
+- 首爾、新加坡：固定一班去程和一班回程，一次查詢拿約兩個月「週五去、週日回」的實際總價
 - 西雅圖：逐週查「週四晚上 桃園→西雅圖、隔週六凌晨 溫哥華→桃園」
-- 每天能查幾次由 SerpApi 剩餘額度決定，最久沒更新的日期先查
+- 每條航線在固定的日期（update_days）一次全部更新，同一條航線的價格都是同一天查的
 """
 import datetime as dt
 import json
@@ -24,20 +23,23 @@ AIRLINE = "CI"
 ADULTS = 1
 TRAVEL_CLASS = 1          # 1 經濟艙、2 豪華經濟艙、3 商務艙
 ROUTES = {
+    # fix：固定追蹤的去程、回程航班。改成別班時，舊航班的記錄會另外保留
+    # update_days：每個月哪幾天更新。首爾、新加坡一輪各 5～6 次查詢，西雅圖一輪約 43 次
     "seoul": {"name": "首爾", "kind": "calendar", "to": "ICN", "back_from": "ICN",
-              "weekday": 4, "days": 2, "refresh_days": 7},
+              "weekday": 4, "days": 2, "fix": ("CI 160", "CI 161"),
+              "update_days": (2, 6, 9, 13, 16, 20, 23, 27)},
     "singapore": {"name": "新加坡", "kind": "calendar", "to": "SIN", "back_from": "SIN",
-                  "weekday": 4, "days": 2, "refresh_days": 7},
+                  "weekday": 4, "days": 2, "fix": ("CI 753", "CI 754"),
+                  "update_days": (2, 6, 9, 13, 16, 20, 23, 27)},
     "seattle": {"name": "西雅圖", "kind": "openjaw", "to": "SEA", "back_from": "YVR",
-                "weekday": 3, "days": 9, "refresh_days": 14,
+                "weekday": 3, "days": 9, "update_days": (4, 16, 25),
                 "out_hours": "18,23", "back_hours": "0,5"},
 }
 HORIZON_DAYS = 328        # Google 航班大約只能查到 330 天內
 MAX_PER_RUN = 45          # 免費方案每小時上限 50 次
 MAX_FAILS_IN_A_ROW = 3
 MAX_EMPTY = 4             # 同一段月曆空白這麼多次，才相信真的沒有票價
-TRACK_SIDES = ("out", "back")   # 逐航班追蹤去程和回程；只留 "out" 可以省一半查詢量
-TIMES_REFRESH_DAYS = 30   # 航班時刻隔幾天重新確認
+TIMES_REFRESH_DAYS = 60   # 航班時刻隔幾天重新確認
 # 華航促銷檔期（名稱、開始、結束、是否為預估）。官方公布後把日期改掉、True 改成 False
 PROMOS = [
     ("週年慶", "2026-12-11", "2026-12-18", False),
@@ -45,9 +47,8 @@ PROMOS = [
     ("秋季線上旅展", "2027-10-15", "2027-11-10", True),
     ("週年慶", "2027-12-11", "2027-12-18", True),
 ]
-MEMBER_DAY = 16           # 每月會員日；有時早上 10 點才開賣，所以當天排在 11 點多查
-PROMO_EXTRA_MEMBER = 14   # 會員日多查幾次
-PROMO_EXTRA_SEASON = 6    # 大檔前 8 天，每天多查幾次
+MEMBER_DAY = 16           # 每月會員日；有時早上 10 點才開賣，所以當天改在 11 點多查
+NOTIFY_DROP = 0.01        # 比歷史低價再便宜 1% 以上才通知，避免差幾塊錢也跳出來
 # 航空公司的班表分夏季、冬季，起飛時間可能不同
 SUMMER = (dt.date(2027, 3, 28), dt.date(2027, 10, 30))
 # ------------------------------------------------------------------------
@@ -120,15 +121,6 @@ def promo_list():
     return [{"name": n, "from": a, "to": b, "est": e} for n, a, b, e in PROMOS + days]
 
 
-def promo_extra(today):
-    """今天因為促銷要多查幾次。"""
-    if today.day == MEMBER_DAY:
-        return PROMO_EXTRA_MEMBER
-    if any(0 <= (today - d(a)).days < 8 and today <= d(b) for _, a, b, _ in PROMOS):
-        return PROMO_EXTRA_SEASON
-    return 0
-
-
 def season(day):
     return "w1" if day < SUMMER[0] else "s" if day <= SUMMER[1] else "w2"
 
@@ -150,22 +142,17 @@ def all_departures(route):
     return out
 
 
-def windows(route, today, side):
-    """把出發日切成同一季、最多 9 週的區段，一段等於一次月曆查詢。
-
-    回程看的是回程那天屬於哪一季，因為換季那個週末去回的班表不同。"""
-    shift = dt.timedelta(days=route["days"] if side == "back" else 0)
-    visible = set(departures(route, today))
-    by_season = {}
-    for x in all_departures(route):
-        by_season.setdefault(season(x + shift), []).append(x)
-    out = []
-    for sea, days in by_season.items():
-        for i in range(0, len(days), 9):
-            part = [x for x in days[i:i + 9] if x in visible]
-            if part:
-                out.append((f"{sea}{i // 9}", sea, part))
-    return out
+def fixed_hours(rd, side, no):
+    """固定航班的起飛小時範圍。冬夏班表時間不同，所以取涵蓋兩季的範圍。"""
+    lists = [t.get(side, []) for t in rd["times"].values()]
+    mine = [int(f["dep"][:2]) for fs in lists for f in fs if f["no"] == no]
+    if not mine:
+        return None
+    lo, hi = min(mine), max(mine)
+    mixed = {f["no"] for fs in lists for f in fs if lo <= int(f["dep"][:2]) <= hi} - {no}
+    if mixed:
+        print(f"注意：{no} 的時段裡還有 {'、'.join(sorted(mixed))}，價格可能是其中較便宜的一班")
+    return f"{lo},{hi}"
 
 
 def build_jobs(data, today):
@@ -174,86 +161,69 @@ def build_jobs(data, today):
     for key, route in ROUTES.items():
         rd = data["routes"][key]
         if route["kind"] == "openjaw":
-            jobs += [{"id": f"{key}:{x}", "route": key, "group": key, "dates": [x],
-                      "trips": [rd["trips"]]} for x in departures(route, today)]
+            jobs += [{"id": f"{key}:{x}", "route": key, "dates": [x]}
+                     for x in departures(route, today)]
             continue
-        for side in TRACK_SIDES:
-            for wid, sea, days in windows(route, today, side):
-                hours = {}          # 同一小時起飛的航班無法分開查，共用同一個結果
-                for f in rd["times"].get(sea, {}).get(side, []):
-                    hours.setdefault(int(f["dep"][:2]), []).append(f["no"])
-                for h, nos in sorted(hours.items()):
-                    jobs.append({
-                        "id": f"{key}:{side}:{h}:{wid}", "route": key, "side": side,
-                        "hour": h, "season": sea, "nos": nos, "dates": days,
-                        "group": f"{key}:{side}:{nos[0]}",
-                        "trips": [flight_trips(rd, no, side) for no in nos]})
+        hours = [fixed_hours(rd, side, no) for side, no in zip(("out", "back"), route["fix"])]
+        if not all(hours):
+            print(f"{route['name']} 的班表裡找不到 {'、'.join(route['fix'])}，先不查")
+            continue
+        visible, days = set(departures(route, today)), all_departures(route)
+        for i in range(0, len(days), 9):        # 一次查詢最多約兩個月
+            part = [x for x in days[i:i + 9] if x in visible]
+            if part:
+                jobs.append({"id": f"{key}:{'+'.join(route['fix'])}:{i // 9}", "route": key,
+                             "dates": part, "hours": hours})
     return jobs
 
 
-def flight_trips(rd, no, side):
-    return rd["flights"].setdefault(no, {"side": side, "trips": {}})["trips"]
+def last_update_day(route, today):
+    """最近一個應該更新的日子（含今天）。"""
+    return next(x for x in (today - dt.timedelta(days=i) for i in range(62))
+                if x.day in route["update_days"])
 
 
-def job_low(j):
-    ps = [t[str(x)]["price"] for t in j["trips"] for x in j["dates"]
-          if t.get(str(x), {}).get("price")]
-    return min(ps) if ps else float("inf")
-
-
-def pick_jobs(jobs, data, today, left, renewal):
-    """沒查過的先查；其餘按「過期程度」排，有低價的區段查得比較勤。"""
-    tried = data["jobs"]
-    fresh = [j for j in jobs if j["id"] not in tried
-             or any(not any(str(x) in t for x in j["dates"]) for t in j["trips"])]
-    days_left = 30
-    if renewal:
-        days_left = max(1, (d(renewal[:10]) - today).days)
-    elif data.get("cycle_start"):
-        days_left = max(1, 30 - (today - d(data["cycle_start"])).days)
-    # 這一期額度內還會遇到會員日的話，先把那天要多查的次數留下來
-    ahead = any((today + dt.timedelta(days=i)).day == MEMBER_DAY for i in range(1, days_left))
-    usable = left - (PROMO_EXTRA_MEMBER if ahead else 0)
-    pace = max(1, usable // days_left) if usable > 0 else 0
-
-    groups = {}
-    for j in jobs:
-        groups.setdefault(j["group"], []).append(j)
-    cheap = set()
-    for g in groups.values():
-        g.sort(key=job_low)
-        cheap |= {j["id"] for j in g[:max(1, len(g) // 3)]}
-
-    fresh_ids = {j["id"] for j in fresh}
-
-    def overdue(j):
-        every = ROUTES[j["route"]]["refresh_days"] * (0.6 if j["id"] in cheap else 1.4)
-        # 區段裡有剛開賣、還沒查過的日期就提前一些，但不特地為一天多花一次查詢
-        new = any(str(x) not in t for t in j["trips"] for x in j["dates"])
-        return (today - d(tried[j["id"]])).days / every * (1.5 if new else 1)
-
-    old = [j for j in jobs if j["id"] not in fresh_ids and d(tried[j["id"]]) < today]
-    old.sort(key=overdue, reverse=True)
-    if promo_extra(today):
-        # 促銷日先查各航班最便宜的區段，看有沒有降價
-        wave = {}
-        for g in groups.values():
-            for i, j in enumerate(g):
-                wave[j["id"]] = i if "nos" in j else i // 3
-        old.sort(key=lambda j: wave[j["id"]])
-    return fresh, old, pace, days_left
+def due_jobs(jobs, data, today, left):
+    """到了更新日還沒更新的航線。沒跑完或 GitHub 漏跑時，下次會自動接著做。"""
+    tried, out = data["jobs"], []
+    cost = {k: sum(j["route"] == k for j in jobs) for k in ROUTES}
+    # 額度重置前還會遇到會員日的話，先留一輪給會員日
+    reset = d(data["cycle_start"]) + dt.timedelta(days=30)
+    ahead = any((today + dt.timedelta(days=i)).day == MEMBER_DAY
+                for i in range(1, max(1, (reset - today).days)))
+    keep = sum(cost[k] for k, r in ROUTES.items() if MEMBER_DAY in r["update_days"]) + 4 if ahead else 0
+    for key, route in ROUTES.items():
+        mark = last_update_day(route, today)
+        if mark.day != MEMBER_DAY:
+            mark -= dt.timedelta(days=1)        # 前一天剛手動跑過就不重複查
+        mine = [j for j in jobs if j["route"] == key]
+        todo = [j for j in mine if j["id"] not in tried or d(tried[j["id"]]) < mark]
+        # 先查目前最便宜的日期，額度不夠時才不會漏掉重點
+        known = data["routes"][key]["trips"]
+        todo.sort(key=lambda j: min((known.get(str(x), {}).get("price") or 10**9) for x in j["dates"]))
+        started = len(todo) < len(mine)         # 已經做到一半的，要把它做完
+        first = not any(j["id"] in tried for j in mine)
+        if (todo and not started and not first and today.day != MEMBER_DAY
+                and left - len(todo) < keep):
+            print(f"{route['name']} 先不更新，把額度留給 {MEMBER_DAY} 日會員日")
+            data["routes"][key]["hold"] = str(next(
+                x for x in (today + dt.timedelta(days=i) for i in range(1, 32)) if x.day == MEMBER_DAY))
+            continue
+        data["routes"][key].pop("hold", None)
+        left -= len(todo)
+        out += todo
+    return out
 
 
 def query_calendar(route, j, key, fresh=False):
-    """這個航班（以起飛的那一小時篩選）在一段日期內，每組來回的最低總價。"""
+    """固定去回航班（用起飛時段篩選）在一段日期內，每組來回的實際總價。"""
     dates = j["dates"]
-    times = "outbound_times" if j["side"] == "out" else "return_times"
     res = http_json(API, {
         "engine": "google_flights_calendar", "type": 1, "api_key": key,
         "departure_id": ORIGIN, "arrival_id": route["to"],
         "date_range_start": dates[0], "date_range_end": dates[-1],
-        "round_trip_days": route["days"], times: f"{j['hour']},{j['hour']}", **COMMON,
-        **({"no_cache": "true"} if fresh else {})})
+        "round_trip_days": route["days"], "outbound_times": j["hours"][0],
+        "return_times": j["hours"][1], **COMMON, **({"no_cache": "true"} if fresh else {})})
     try:
         check_error(res)
     except NoResult:
@@ -323,7 +293,7 @@ def query_openjaw(route, j, key):
 
 
 def times_todo(data, today):
-    """哪些航線、哪一季的航班時刻要查：沒查過的全部查，過期的一天最多一個。"""
+    """哪些航線、哪一季的航班時刻要查：沒查過的全部查，過期的在更新日查，一天最多一個。"""
     new, stale = [], []
     for key, route in ROUTES.items():
         rd, groups = data["routes"][key], {}
@@ -338,7 +308,8 @@ def times_todo(data, today):
             sample = min(priced)[1] if priced else days[len(days) // 2]
             if not t:
                 new.append((key, sea, sample))
-            elif (today - d(t["on"])).days >= (TIMES_REFRESH_DAYS if t["out"] else 3):
+            elif (today.day in route["update_days"] and today.day != MEMBER_DAY
+                  and (today - d(t["on"])).days >= (TIMES_REFRESH_DAYS if t["out"] else 3)):
                 stale.append((t["on"], key, sea, sample))
     return new + [x[1:] for x in sorted(stale)[:1]]
 
@@ -346,62 +317,99 @@ def times_todo(data, today):
 def record(trips, dep, ret, price, today):
     t = trips.setdefault(dep, {"ret": ret, "price": None, "checked": None, "hist": []})
     t["price"], t["checked"], t["ret"] = price, str(today), ret
+    t.pop("est", None)
     h = t["hist"]
     if h and h[-1][0] == str(today):
         h.pop()
-    if not h or h[-1][1] != price:      # 只在價格變動時多記一筆
+    if not h or h[-1][1] != price or len(h[-1]) > 2:    # 只在價格變動時多記一筆
         h.append([str(today), price])
     # 歷史低價另外保存，同一天查很多次也不會漏掉低點
-    if price and (not t.get("min") or price < t["min"][0]):
+    if price and (not t.get("min") or price < t["min"][0]
+                  or (price == t["min"][0] and len(t["min"]) > 2)):
         t["min"] = [price, str(today)]
 
 
-def update_any(route, rd, dates, today):
-    """不分時段的價格：當天所有去程航班裡最便宜的。
-
-    有去程航班還沒查到時，改用去程、回程所有已知價格的最低價，它們都是整趟總價。"""
-    for x in dates:
-        nos = [f["no"] for f in rd["times"].get(season(x), {}).get("out", [])]
-        got = [rd["flights"].get(no, {}).get("trips", {}).get(str(x)) for no in nos]
-        if not got or not all(got):
-            got = [f["trips"].get(str(x)) for f in rd["flights"].values()]
-        got = [t for t in got if t]
-        if got:
-            ps = [t["price"] for t in got if t["price"]]
-            record(rd["trips"], str(x), str(x + dt.timedelta(days=route["days"])),
-                   min(ps) if ps else None, today)
+def route_lows(data):
+    """每條航線目前的歷史低價。"""
+    return {k: min((t["min"][0] for t in data["routes"][k]["trips"].values() if t.get("min")),
+                   default=None) for k in ROUTES}
 
 
-def drop_false_empty(jobs, data):
-    """清掉舊版把「整段空白」誤記成「沒有票價」的資料，讓它重新查。"""
-    for j in jobs:
-        if "nos" not in j or data["empty"].get(j["id"], 0) >= MAX_EMPTY:
+def baselines(data):
+    """上次通知時的歷史低價。每次小跌也會累積，跌滿門檻就通知。"""
+    lows = route_lows(data)
+    for k, rd in data["routes"].items():
+        if k in lows and lows[k] and not rd.get("notified"):
+            rd["notified"] = lows[k]
+    return {k: data["routes"][k].get("notified") for k in ROUTES}
+
+
+def md(x):
+    return f"{int(x[5:7])}/{int(x[8:])}"
+
+
+def write_notice(before, data, today):
+    """有新低價就寫出通知內容，由 workflow 在 repo 開一則 issue。"""
+    heads, lines = [], []
+    for k, low in route_lows(data).items():
+        if not (low and before.get(k) and low <= before[k] * (1 - NOTIFY_DROP)):
             continue
-        for t in j["trips"]:
-            got = [t.get(str(x)) for x in j["dates"]]
-            if any(got) and not any(p for g in got if g for _, p in g["hist"]):
-                for x in j["dates"]:
-                    t.pop(str(x), None)
+        name = ROUTES[k]["name"]
+        data["routes"][k]["notified"] = low
+        heads.append(f"{name} {low:,} 元")
+        hits = sorted((t["price"], dep, t["ret"]) for dep, t in data["routes"][k]["trips"].items()
+                      if t["checked"] == str(today) and t["price"]
+                      and t["price"] <= before[k] * (1 - NOTIFY_DROP))
+        lines += [f"### {name}：{low:,} 元", f"先前的低價是 {before[k]:,} 元，便宜了 {before[k] - low:,} 元。", ""]
+        lines += [f"- {md(dep)} 去，{md(ret)} 回：{price:,} 元" for price, dep, ret in hits[:10]]
+        lines += ([f"- 還有 {len(hits) - 10} 個日期"] if len(hits) > 10 else []) + [""]
+    if heads:
+        send_notice("新低價：" + "、".join(heads), lines)
 
 
-def check_combos(route, rd, sea):
-    """去回各選一班的估算價，和實際查到的組合價差多少（百分比）。
+def send_notice(title, lines):
+    owner, _, repo = os.environ.get("GITHUB_REPOSITORY", "").partition("/")
+    page = f"https://{owner}.github.io/{repo}/" if repo else ""
+    body = ([f"@{owner}"] if owner else []) + ["", *lines, f"[打開票價網頁]({page})",
+            "", "價格隨時會變動，下單前請到華航官網確認。"]
+    folder = os.environ.get("RUNNER_TEMP", ".")
+    with open(os.path.join(folder, "notice_title.txt"), "w", encoding="utf-8") as f:
+        f.write(title)
+    with open(os.path.join(folder, "notice_body.md"), "w", encoding="utf-8") as f:
+        f.write("\n".join(body))
+    print("通知：", title)
 
-    估算方式：去程那班的最低總價 + 回程那班的最低總價 - 不分時段的最低總價。"""
-    t = rd["times"].get(sea, {})
-    dep, out = t.get("date"), rd["flights"].get(t.get("via"), {}).get("trips", {}).get(t.get("date"))
-    base = rd["trips"].get(dep)
-    diffs = []
-    for f in t.get("back", []):
-        back = rd["flights"].get(f["no"], {}).get("trips", {}).get(dep)
-        parts = [out, back, base]
-        if not all(p and p["price"] for p in parts) or any(
-                abs((d(p["checked"]) - d(t["on"])).days) > 2 for p in parts):
+
+def switch_flights(route, rd):
+    """換成固定航班時，把先前的記錄收進 old，並用已知價格推算出起點。
+
+    推算：去程那班的最低總價 + 回程那班的最低總價 - 不分時段的最低總價。
+    推算的價格在變動記錄和歷史低價裡多一個 1，網頁會標「約」。"""
+    fix = list(route["fix"])
+    if rd.get("fix") == fix:
+        return
+    old = rd.setdefault("old", {})
+    old["+".join(rd["fix"]) if rd.get("fix") else "all"] = {
+        "trips": rd["trips"], "flights": rd.get("flights", {}), "best": rd["best"]}
+    rd.pop("notified", None)
+    back = old.pop("+".join(fix), None)
+    if back:                                    # 換回以前追蹤過的組合，接著記錄
+        rd.update(fix=fix, trips=back["trips"], best=back["best"], flights={})
+        return
+    base, trips = old.get("all", {}), {}
+    fl = base.get("flights", {})
+    for dep, a in base.get("trips", {}).items():
+        o, b = (fl.get(no, {}).get("trips", {}).get(dep) for no in fix)
+        if not (a and o and b and a["price"] and o["price"] and b["price"]):
             continue
-        est = max(out["price"] + back["price"] - base["price"], out["price"], back["price"])
-        diffs.append(abs(est - f["price"]) / f["price"] * 100)
-        print(f"  核對組合 {route['name']} {dep} {t['via']}+{f['no']}：實際 {f['price']}，估算 {est}")
-    return diffs
+        price = max(o["price"] + b["price"] - a["price"], o["price"], b["price"])
+        day = min(o["checked"], b["checked"], a["checked"])
+        trips[dep] = {"ret": a["ret"], "price": price, "checked": day, "est": 1,
+                      "hist": [[day, price, 1]], "min": [price, day, 1]}
+    rd.update(fix=fix, trips=trips, best=[], flights={})
+    if trips:
+        low = min((t["price"], dep) for dep, t in trips.items())
+        rd["best"] = [[min(t["checked"] for t in trips.values()), *low]]
 
 
 def update_best(route_data, today):
@@ -431,13 +439,15 @@ def load():
         rd.setdefault("flights", {})
         for group in [rd["trips"]] + [f["trips"] for f in rd["flights"].values()]:
             for t in group.values():            # 舊版沒有存歷史低價，從變動記錄補
-                seen = [(p, day) for day, p in t["hist"] if p]
+                seen = [(h[1], h[0]) for h in t["hist"] if h[1]]
                 if seen and not t.get("min"):
                     t["min"] = list(min(seen))
         for t in rd["trips"].values():          # 舊版欄位
             t.pop("fl", None)
             t.pop("fl_try", None)
-        rd.update(name=r["name"], to=r["to"], back_from=r["back_from"], days=r["days"])
+        if r["kind"] == "calendar":
+            switch_flights(r, rd)
+        rd.update(update_days=list(r["update_days"]), name=r["name"], to=r["to"], back_from=r["back_from"], days=r["days"])
     return data
 
 
@@ -450,6 +460,9 @@ def save(data):
 
 
 def main():
+    if os.environ.get("TEST_NOTICE") == "true":
+        send_notice("測試通知", ["看到這則通知，代表新低價通知設定成功。這次沒有查詢票價。", ""])
+        return 0
     key = os.environ.get("SERPAPI_KEY", "").strip()
     if not key:
         print("找不到 SERPAPI_KEY，請到 GitHub 的 Settings → Secrets and variables → Actions 新增")
@@ -468,19 +481,19 @@ def main():
         print("讀不到 SerpApi 帳號資料：", e)
         return 1
     left = int(acc.get("total_searches_left") or 0)
+    lows = baselines(data)
+    renewed = False
     if left > data.get("left", 0) or not data.get("cycle_start"):
         data["cycle_start"] = str(today)        # 額度變多，代表新的一期開始
+        renewed = True
     print(f"SerpApi 剩 {left} 次")
-    # 同一天重複執行時，扣掉今天已經用過的份量，避免把額度提早用完
-    spent = data["spent"][1] if data.get("spent", [""])[0] == str(today) else 0
     st = {"used": 0, "ok": 0, "fails": 0, "row": 0, "stop": False}
     cap = min(MAX_PER_RUN, left)
     errors = []
 
     def checkpoint(key_):
         update_best(data["routes"][key_], today)
-        data.update(updated_at=now.isoformat(timespec="minutes"), left=left - st["used"],
-                    spent=[str(today), spent + st["used"]])
+        data.update(updated_at=now.isoformat(timespec="minutes"), left=left - st["used"])
         save(data)                              # 每查一次就存，中途失敗也不會白費
 
     def attempt(label, fn):
@@ -514,9 +527,10 @@ def main():
             if out is None:
                 continue
             back = None
-            via = out[-1] if out else {}
+            # 用固定的去程來查回程，順便得到這個組合的實際總價，拿來核對月曆查詢
+            want = route.get("fix", [None])[0]
+            via = next((f for f in out if f["no"] == want), out[0] if out else {})
             if via.get("token"):
-                # 搭配最貴的去程來查回程，可以拿來核對「去回各選一班」的估算價
                 back = attempt(label + "（回程）", lambda: query_flights(
                     {**params, "departure_token": via["token"]}, key))
             if not out and rd["times"].get(sea, {}).get("out"):
@@ -526,13 +540,13 @@ def main():
             print("完成：", label, " ".join(f"{f['no']} {f['dep']}" for f in out + (back or [])))
             checkpoint(rkey)
 
-    def run_prices(todo, limit):
+    def run_prices(todo):
         for j in todo:
-            if st["stop"] or st["used"] >= min(limit, cap):
+            if st["stop"] or st["used"] >= cap:
                 return
             route, rd = ROUTES[j["route"]], data["routes"][j["route"]]
             label = f"{route['name']} {j['dates'][0]}" + (
-                f"～{j['dates'][-1]}（{'、'.join(j['nos'])}）" if "nos" in j else "")
+                f"～{j['dates'][-1]}（{'＋'.join(route['fix'])}）" if "hours" in j else "")
             blank = object()
 
             def call(fresh):
@@ -541,7 +555,7 @@ def main():
                 except EmptyCalendar:
                     return blank
 
-            if "nos" not in j:
+            if "hours" not in j:
                 got = attempt(label, lambda: query_openjaw(route, j, key))
             else:
                 got = attempt(label, lambda: call(False))
@@ -557,52 +571,38 @@ def main():
                 got = {str(x): None for x in j["dates"]}
             else:
                 data["empty"].pop(j["id"], None)
-            for trips in j["trips"]:
-                for dep, price in got.items():
-                    record(trips, dep, str(d(dep) + dt.timedelta(days=route["days"])),
-                           price, today)
+            for dep, price in got.items():
+                record(rd["trips"], dep, str(d(dep) + dt.timedelta(days=route["days"])),
+                       price, today)
             data["jobs"][j["id"]] = str(today)
             print("完成：", label, " ".join(f"{k[5:]}={v}" for k, v in got.items()))
-            if "nos" in j:
-                t = rd["times"][j["season"]]        # 兩種查法互相核對
-                one = min((f["price"] for f in t[j["side"]] if f["no"] in j["nos"]), default=None)
-                if j["side"] == "out" and t["on"] == str(today) and t["date"] in got:
-                    print(f"  核對 {t['date']}：單日查詢 {one}，月曆查詢 {got[t['date']]}")
-                if j["side"] == "out":
-                    update_any(route, rd, j["dates"], today)
+            for t in rd["times"].values() if "hours" in j else []:     # 兩種查法互相核對
+                one = next((f["price"] for f in t["back"] if f["no"] == route["fix"][1]), None)
+                if one and t.get("via") == route["fix"][0] and t["date"] in got:
+                    print(f"  核對 {t['date']}：{t['on']} 單日查詢 {one}，這次月曆 {got[t['date']]}")
             checkpoint(j["route"])
 
-    # 1. 航班時刻  2. 沒查過的日期  3. 剩下的額度輪流更新
     run_times()
     jobs = build_jobs(data, today)
-    drop_false_empty(jobs, data)
-    fresh, old, pace, days_left = pick_jobs(jobs, data, today, left, acc.get("plan_renewal_date"))
-    extra = promo_extra(today)
-    if today.day != MEMBER_DAY:
-        extra = min(extra, left // 8)
-    if extra:
-        print(f"促銷期間，今天多查 {extra} 次")
-    pace = max(0, pace + extra - spent)
-    print(f"全部 {len(jobs)} 個查詢，其中 {len(fresh)} 個還沒查過")
-    # 補新日期時也留一點額度，免得到下次續期前完全不能更新
-    run_prices(fresh, max(pace, left - 2 * days_left))
-    run_prices(old, pace)
-    for rkey, route in ROUTES.items():
-        rd = data["routes"][rkey]
-        for sea, t in rd["times"].items():
-            if route["kind"] == "calendar" and "diff" not in t:
-                got = check_combos(route, rd, sea)
-                if got:
-                    t["diff"] = [round(x, 1) for x in got]
+    held = [rd.get("hold") for rd in data["routes"].values()]
+    todo = due_jobs(jobs, data, today, left - st["used"])
+    changed = renewed or held != [rd.get("hold") for rd in data["routes"].values()]
+    room = cap - st["used"]
+    print(f"今天要查 {len(todo)} 次" + (f"，這次先做 {room} 次" if len(todo) > room else ""))
+    run_prices(todo)
+    if not st["used"] and not st["fails"] and not changed:
+        return 0                                # 今天不是更新日，不動資料
     left -= st["used"]
     ok, fails = st["ok"], st["fails"]
 
     live = {j["id"] for j in jobs}
     data["jobs"] = {k: v for k, v in data["jobs"].items() if k in live}
     data["empty"] = {k: v for k, v in data["empty"].items() if k in live}
+    data.pop("spent", None)
     data.update(errors=errors[:5], left=left, year=YEAR, promos=promo_list(),
                 last_run=now.isoformat(timespec="minutes"),
                 horizon=str(today + dt.timedelta(days=HORIZON_DAYS)))
+    write_notice(lows, data, today)
     save(data)
     print(f"結束：成功 {ok}、失敗 {fails}，剩餘額度約 {left} 次")
     return 1 if fails and not ok else 0
