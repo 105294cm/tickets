@@ -154,7 +154,7 @@ const HOL0=[["元旦","2027-01-01","2027-01-03"],["春節","2027-02-04","2027-02
 const holiday=(dep,ret)=>((data?.holidays||HOL0).find(h=>h[1]<=ret&&h[2]>=dep)||[])[0];
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 // 瀏覽器常會留著舊版網頁：和線上的檔案比對，不同就重新載入一次
-const VERSION="2026-12-21b";
+const VERSION="2026-12-21c";
 fetch(location.pathname+"?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(t=>{
   const m=t.match(/const VERSION="([^"]+)"/);
   if(m&&m[1]!==VERSION&&!location.search.includes(m[1]))location.replace(location.pathname+"?v="+m[1]);
@@ -342,11 +342,18 @@ function drawMore(t,all){
   chart(c2,sel.out||sel.back?history(all):data.routes[cur].best.map(b=>({x:b[0],y:b[1],note:wd(b[2])+"出發"})),140);
 }
 
+// 票價資料還沒寫入特價設定時，直接讀 config.json
+let cfgPlan=null;
+async function loadPlan(urls){
+  for(const u of urls){try{const r=await fetch(u,{cache:"no-store"});if(!r.ok)continue;const c=(await r.json()).deals;if(!c)return;
+    const w=(c.days||["週一","週四"]).map(x=>"一二三四五六日天".indexOf(String(x).replace(/^(週|周|星期|禮拜)/,"")[0])).map(i=>i===7?6:i).filter(i=>i>=0);
+    cfgPlan={from:(c.from||"TPE").toUpperCase(),start:c.start||today,weekdays:[...new Set(w)].sort()};if(data)drawDeals();return}catch{}}
+}
 // Google 航班特價：從出發機場飛往各地、比平常便宜的來回票
 const PORT={TPE:"桃園",TSA:"松山",KHH:"高雄",RMQ:"台中"};
 const hm=m=>m>=60?`${Math.floor(m/60)} 小時${m%60?` ${m%60} 分`:""}`:`${m} 分`;
 function drawDeals(){
-  const plan=data.deals_plan,got=data.deals,box=$("dealBody");
+  const plan=data.deals_plan||cfgPlan,got=data.deals,box=$("dealBody");
   $("dealBox").hidden=!plan&&!got;if($("dealBox").hidden)return;
   const from=PORT[(got||plan).from]||(got||plan).from,when=plan?`每週${plan.weekdays.map(w=>"一二三四五六日"[w]).join("、")}更新`:"";
   $("dealTitle").textContent=`從${from}出發的特價`;
@@ -406,6 +413,7 @@ let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>data&&d
     const urls=["data/fares.json?t="+Date.now()];
     if(gh&&repo)urls.unshift(`https://raw.githubusercontent.com/${gh[1]}/${repo}/HEAD/data/fares.json`);
     let status=0;
+    loadPlan(urls.map(u=>u.replace("data/fares.json","config.json")));
     for(const u of urls){const r=await fetch(u,{cache:"no-store"}).catch(()=>null);if(r?.ok){data=await r.json();break}if(r)status=r.status}
     if(!data)throw status===404?"new":"net"}
   catch(e){notice(e==="new"?"還沒有票價資料。到 GitHub 的 Actions 頁面執行一次「更新華航票價」，完成後重新整理這裡。":location.protocol==="file:"?"請從 GitHub Pages 的網址打開，直接點開檔案會讀不到票價。":"讀不到票價資料，請稍後重新整理。");return}
