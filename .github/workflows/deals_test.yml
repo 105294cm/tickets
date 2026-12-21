@@ -1,0 +1,16 @@
+name: 測試特價查詢（暫時）
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/deals_test.py
+        env:
+          SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deals
+          path: deals_test.json
