@@ -344,13 +344,39 @@ def itinerary(route, x):
             "show_hidden": "true", **COMMON}
 
 
-def query_flights(params, key):
-    """回傳這一段所有華航直飛班次，便宜的在前面。price 是整趟票價。"""
+def price_insight(res, today):
+    """Google 價格洞察：這段日期的一般價格範圍、價格等級，以及 Google 記錄的價格變化。"""
+    pi = res.get("price_insights") or {}
+    rng = pi.get("typical_price_range")
+    if isinstance(rng, dict):
+        rng = [rng.get("low_price"), rng.get("high_price")]
+    hist = []
+    for h in pi.get("price_history") or []:
+        ts, price = (h[0], h[1]) if isinstance(h, list) else (h.get("timestamp"), h.get("price"))
+        if not ts or not price:
+            continue
+        day = str(dt.datetime.fromtimestamp(ts / 1000 if ts > 1e11 else ts, TAIPEI).date())
+        if hist and hist[-1][0] == day:
+            hist[-1][1] = int(price)
+        elif not hist or hist[-1][1] != int(price):
+            hist.append([day, int(price)])
+    if not (rng and all(rng)) and not hist and not pi.get("price_level"):
+        return None
+    return {"on": str(today), "level": pi.get("price_level"), "low": pi.get("lowest_price"),
+            "range": [int(x) for x in rng] if rng and all(rng) else None, "hist": hist}
+
+
+def query_flights(params, key, info=None, today=None):
+    """回傳這一段所有華航直飛班次，便宜的在前面。price 是整趟票價。
+
+    有給 info 時，順便把 Google 價格洞察存進 info["gi"]，不另外花查詢次數。"""
     res = http_json(API, {**params, "api_key": key})
     try:
         check_error(res)
     except NoResult:
         return []
+    if info is not None:
+        info["gi"] = price_insight(res, today)
     out = {}
     for o in res.get("best_flights", []) + res.get("other_flights", []):
         segs = o.get("flights", [])
@@ -374,9 +400,11 @@ def strip(flights):
     return [{k: v for k, v in f.items() if k != "token"} for f in flights]
 
 
-def query_openjaw(route, j, key):
+def query_openjaw(route, j, key, today):
     x = j["dates"][0]
-    fl = query_flights(itinerary(route, x), key)
+    info = {}
+    fl = query_flights(itinerary(route, x), key, info, today)
+    j["gi"] = info.get("gi")
     return {str(x): fl[0]["price"] if fl else None}
 
 
@@ -399,6 +427,8 @@ def times_todo(data, today):
             elif (today.day in route["update_days"] and today.day != MEMBER_DAY
                   and (today - d(t["on"])).days >= (TIMES_REFRESH_DAYS if t["out"] else 3)):
                 stale.append((t["on"], key, sea, sample))
+            elif "gi" not in t and route["kind"] == "calendar" and today.day != MEMBER_DAY:
+                stale.append(("", key, sea, sample, "gi"))     # 舊資料沒有價格洞察，補查一次
     return new + [x[1:] for x in sorted(stale)[:1]]
 
 
@@ -797,13 +827,19 @@ def main():
         return got
 
     def run_times():
-        for rkey, sea, x in times_todo(data, today):
+        for rkey, sea, x, *mode in times_todo(data, today):
             if st["stop"] or st["used"] + 2 > cap:
                 return
             route, rd = ROUTES[rkey], data["routes"][rkey]
             label = f"{route['name']} {x} 航班時刻"
-            params = itinerary(route, x)
-            out = attempt(label, lambda: query_flights(params, key))
+            params, info = itinerary(route, x), {}
+            if mode:                                # 只補價格洞察
+                if attempt(label + "（價格洞察）", lambda: query_flights(params, key, info, today)) is not None:
+                    rd["times"][sea]["gi"] = {**(info.get("gi") or {}), "date": str(x)}
+                    print("完成：", label, "價格洞察", info.get("gi") and info["gi"].get("range"))
+                    checkpoint(rkey)
+                continue
+            out = attempt(label, lambda: query_flights(params, key, info, today))
             if out is None:
                 continue
             back = None
@@ -816,7 +852,8 @@ def main():
             if not out and rd["times"].get(sea, {}).get("out"):
                 out, back = rd["times"][sea]["out"], rd["times"][sea]["back"]   # 查不到就沿用
             rd["times"][sea] = {"on": str(today), "date": str(x), "out": strip(out),
-                                "back": strip(back or []), "via": via.get("no")}
+                                "back": strip(back or []), "via": via.get("no"),
+                                "gi": {**(info.get("gi") or {}), "date": str(x)}}
             print("完成：", label, " ".join(f"{f['no']} {f['dep']}" for f in out + (back or [])))
             checkpoint(rkey)
 
@@ -836,7 +873,7 @@ def main():
                     return blank
 
             if "hours" not in j:
-                got = attempt(label, lambda: query_openjaw(route, j, key))
+                got = attempt(label, lambda: query_openjaw(route, j, key, today))
             else:
                 got = attempt(label, lambda: call(False))
                 if got is blank and st["used"] < cap:       # 空白就馬上重查一次
@@ -854,6 +891,8 @@ def main():
             for dep, price in got.items():
                 record(rd["trips"], dep, str(d(dep) + dt.timedelta(days=route["days"])),
                        price, today)
+                if j.get("gi"):
+                    rd["trips"][dep]["gi"] = j["gi"]
             data["jobs"][j["id"]] = str(today)
             print("完成：", label, " ".join(f"{k[5:]}={v}" for k, v in got.items()))
             for t in rd["times"].values() if "hours" in j and route["fix"] else []:     # 兩種查法互相核對
