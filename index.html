@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>2027 華航票價追蹤</title>
+<title>華航票價追蹤</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -21,10 +21,12 @@
 .ln{fill:none;stroke:var(--b);stroke-width:4}.lt{fill:none;stroke:var(--c);stroke-width:3}
 .v-seoul{--s1:#dcd9ee;--s2:#f8e3df;--a:#d3c7dd;--b:#b9abcb;--c:#8f82ae;--d:#6f6593;--w:#f5eff6}
 .v-singapore{--s1:#bfe4e4;--s2:#fdeed2;--a:#b5d8d3;--b:#8cc0bd;--c:#559c98;--d:#34797a;--w:#eef8f4;--sun:#fbd9a0}
+.v-any{--s1:#d3e2f0;--s2:#f5ebde;--a:#cbd8e4;--b:#afc3d4;--c:#7d99b0;--d:#5a748d;--w:#f6f9fc;--sun:#f8d9a8}
 .v-seattle{--s1:#cbdbe8;--s2:#e9f0ee;--a:#b4c8d8;--b:#96b1c1;--c:#5f8791;--d:#3f6570;--w:#f4f8fa}
 @media(prefers-color-scheme:dark){
 .v-seoul{--s1:#171634;--s2:#3c2f55;--a:#352d55;--b:#2b2549;--c:#211c3b;--d:#17132c;--w:#2b2850}
 .v-singapore{--s1:#0c2233;--s2:#1f4a55;--a:#1d4652;--b:#183b47;--c:#112d38;--d:#0b212a;--w:#193e4d;--sun:#e9d7a6}
+.v-any{--s1:#0e1a2d;--s2:#283a52;--a:#263a51;--b:#1f3146;--c:#162538;--d:#0f1b2b;--w:#2e445e;--sun:#e3cf9e}
 .v-seattle{--s1:#101d30;--s2:#2b4457;--a:#2c465a;--b:#22394b;--c:#182b39;--d:#101f2a;--w:#3b566b}}
 @media(prefers-reduced-motion:reduce){.scene,.wash{transition:none}}
 #sheet{position:relative;max-width:760px;margin:0 auto 40px;background:var(--bg);border-radius:6px}
@@ -43,7 +45,7 @@ button,input,a{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--line-mark);outline-offset:2px}
 .notice{border-left:4px solid var(--line-mark);background:var(--panel);padding:8px 14px;margin-bottom:14px;font-size:14px}
 /* 航線 */
-#board{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--line)}
+#board{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));border-bottom:1px solid var(--line)}
 .route{background:none;border:0;border-bottom:4px solid transparent;margin-bottom:-1px;padding:8px 4px 10px;cursor:pointer;text-align:left;color:var(--soft);line-height:1.35}
 .route b{display:block;font-size:16px;font-weight:500}.route .num{font-size:22px}
 .route[aria-pressed=true]{border-color:var(--price);color:var(--price)}.route[aria-pressed=true] b{font-weight:700}
@@ -106,11 +108,13 @@ footer{padding-top:20px;padding-bottom:24px;font-size:13px;color:var(--soft)}
 <body>
 <div class="scene v-seoul" data-city="seoul" aria-hidden="true"><svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice"><g id="art-seoul"><path class="cl" d="M330 250a31 31 0 0 1 41 -36a48 48 0 0 1 89 -7a34 34 0 0 1 53 43ZM1120 190a39 39 0 0 1 51 -45a60 60 0 0 1 111 -9a42 42 0 0 1 66 54Z"/><path class="a" d="M0 900L0 610C90 610 90 520 180 520C255 520 255 585 330 585C425 585 425 480 520 480C610 480 610 590 700 590C800 590 800 540 900 540C990 540 990 610 1080 610C1170 610 1170 470 1260 470C1345 470 1345 560 1430 560C1515 560 1515 500 1600 500L1600 900Z"/><path class="b" d="M360 642h49v378h-49ZM381 616h6v40h-6ZM421 669h43v351h-43ZM439 643h6v40h-6ZM470 652h37v368h-37ZM513 581h51v439h-51ZM535 564h6v40h-6ZM570 677h47v343h-47ZM623 656h51v364h-51ZM645 633h6v40h-6ZM680 572h39v448h-39ZM731 649h66v371h-66ZM761 620h6v40h-6ZM803 576h39v444h-39ZM848 643h34v377h-34ZM888 656h66v364h-66ZM960 623h61v397h-61ZM987 600h6v40h-6ZM1027 670h36v350h-36ZM1042 636h6v40h-6ZM1069 612h67v408h-67ZM1142 594h43v426h-43ZM1160 567h6v40h-6ZM1185 600h74v420h-74Z"/><path class="b" d="M0 900L0 690C55 690 55 610 110 610C170 610 170 560 230 560C290 560 290 620 350 620C425 620 425 730 500 730C700 730 700 790 900 790C1250 790 1250 790 1600 790L1600 900Z"/><path class="c" d="M223 300h14v260h-14ZM212 418h36l8 22h-52ZM202 440h56v26h-56ZM206 466h48l-10 18h-28ZM217 484h26v90h-26ZM228 236h4v70h-4Z"/><path class="c" d="M1235 600Q1278 594 1300 548H1440Q1462 594 1505 600Q1370 610 1235 600ZM1290 606h160v44h-160ZM1185 690Q1244 683 1274 632H1466Q1496 683 1555 690Q1370 702 1185 690Z"/><path class="c" d="M1220 694h12v60h-12ZM1270 694h12v60h-12ZM1320 694h12v60h-12ZM1370 694h12v60h-12ZM1420 694h12v60h-12ZM1470 694h12v60h-12ZM1520 694h12v60h-12ZM1205 748h330v26h-330Z"/><path class="d" d="M1180 774h380v130h-380ZM1342 904v-64a28 28 0 0 1 56 0v64ZM1242 904v-46a21 21 0 0 1 42 0v46ZM1456 904v-46a21 21 0 0 1 42 0v46Z" fill-rule="evenodd"/><path class="d" d="M-35 790Q5 784 25 740H155Q175 784 215 790Q90 800 -35 790ZM195 815Q238 809 260 765H400Q422 809 465 815Q330 825 195 815ZM450 832Q492 826 512 786H648Q668 826 710 832Q580 841 450 832ZM715 845Q758 840 780 801H920Q942 840 985 845Q850 854 715 845ZM965 838Q1002 833 1020 794H1140Q1158 833 1195 838Q1080 847 965 838Z"/><path class="d" d="M0 820h1180v120h-1180Z"/></g></svg></div>
 <div class="scene v-singapore" data-city="singapore" aria-hidden="true"><svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice"><g id="art-singapore"><circle class="sun" cx="1410" cy="290" r="80"/><path class="cl" d="M220 230a36 36 0 0 1 48 -42a56 56 0 0 1 104 -8a39 39 0 0 1 62 50ZM900 170a29 29 0 0 1 37 -33a44 44 0 0 1 81 -7a31 31 0 0 1 48 40Z"/><path class="a" d="M470 467h68v533h-68ZM550 480h68v520h-68ZM618 479h51v521h-51ZM669 496h46v504h-46ZM715 448h74v552h-74ZM749 422h6v40h-6ZM801 444h79v556h-79ZM837 430h6v40h-6ZM880 601h43v399h-43ZM898 580h6v40h-6ZM923 527h69v473h-69ZM992 551h73v449h-73ZM1077 441h40v559h-40ZM1094 407h6v40h-6Z"/><path class="b" d="M150 450h30l26 290h-82ZM262 450h30l26 290h-82ZM374 450h30l26 290h-82ZM96 450Q110 420 150 418H440Q486 420 500 432Q470 450 430 450Z"/><g class="ln"><circle cx="760" cy="560" r="120"/><circle cx="760" cy="560" r="108"/><path d="M760 560L880 560"/><path d="M760 560L871 606"/><path d="M760 560L845 645"/><path d="M760 560L806 671"/><path d="M760 560L760 680"/><path d="M760 560L714 671"/><path d="M760 560L675 645"/><path d="M760 560L649 606"/><path d="M760 560L640 560"/><path d="M760 560L649 514"/><path d="M760 560L675 475"/><path d="M760 560L714 449"/><path d="M760 560L760 440"/><path d="M760 560L806 449"/><path d="M760 560L845 475"/><path d="M760 560L871 514"/><path d="M760 560L698 780M760 560L822 780"/></g><path class="c" d="M1469 900Q1471 612 1382 500Q1480 532 1578 500Q1489 612 1491 900Z"/><g class="lt"><path d="M1480 650L1382 500"/><path d="M1480 650L1407 488"/><path d="M1480 650L1431 488"/><path d="M1480 650L1456 488"/><path d="M1480 650L1480 488"/><path d="M1480 650L1504 488"/><path d="M1480 650L1529 488"/><path d="M1480 650L1553 488"/><path d="M1480 650L1578 500"/><path d="M1382 500Q1480 472 1578 500"/></g><path class="c" d="M1321 900Q1323 670 1252 580Q1330 606 1408 580Q1337 670 1339 900Z"/><g class="lt"><path d="M1330 700L1252 580"/><path d="M1330 700L1272 570"/><path d="M1330 700L1291 570"/><path d="M1330 700L1310 570"/><path d="M1330 700L1330 570"/><path d="M1330 700L1350 570"/><path d="M1330 700L1369 570"/><path d="M1330 700L1388 570"/><path d="M1330 700L1408 580"/><path d="M1252 580Q1330 558 1408 580"/></g><path class="c" d="M1203 900Q1204 722 1148 650Q1210 671 1272 650Q1216 722 1217 900Z"/><g class="lt"><path d="M1210 746L1148 650"/><path d="M1210 746L1163 642"/><path d="M1210 746L1179 642"/><path d="M1210 746L1194 642"/><path d="M1210 746L1210 642"/><path d="M1210 746L1226 642"/><path d="M1210 746L1241 642"/><path d="M1210 746L1257 642"/><path d="M1210 746L1272 650"/><path d="M1148 650Q1210 632 1272 650"/></g><path class="c" d="M1567 900Q1569 711 1505 630Q1575 653 1645 630Q1581 711 1583 900Z"/><g class="lt"><path d="M1575 738L1505 630"/><path d="M1575 738L1522 621"/><path d="M1575 738L1540 621"/><path d="M1575 738L1557 621"/><path d="M1575 738L1575 621"/><path d="M1575 738L1593 621"/><path d="M1575 738L1610 621"/><path d="M1575 738L1628 621"/><path d="M1575 738L1645 630"/><path d="M1505 630Q1575 610 1645 630"/></g><path class="c" d="M0 900L0 800C130 800 130 780 260 780C390 780 390 800 520 800C660 800 660 790 800 790C950 790 950 770 1100 770C1225 770 1225 785 1350 785C1475 785 1475 765 1600 765L1600 900Z"/><path class="d" d="M56 900Q71 756 60 690l7 0Q80 756 69 900ZM60 690Q10 672 -24 714Q10 694 60 697ZM60 690Q21 641 -6 690Q21 663 60 697ZM60 690Q51 618 45 673Q51 640 60 697ZM60 690Q77 621 89 675Q77 643 60 697ZM60 690Q101 646 130 694Q101 668 60 697ZM60 690Q110 678 145 719Q110 700 60 697ZM557 900Q568 793 560 745l5 0Q574 793 566 900ZM560 745Q524 732 499 763Q524 748 560 750ZM560 745Q532 709 512 745Q532 725 560 750ZM560 745Q554 693 549 733Q554 709 560 750ZM560 745Q573 695 581 734Q573 711 560 750ZM560 745Q590 713 611 748Q590 729 560 750ZM560 745Q597 736 622 766Q597 752 560 750ZM1017 900Q1028 791 1020 740l5 0Q1035 791 1027 900ZM1020 740Q981 726 955 759Q981 743 1020 745ZM1020 740Q990 702 969 740Q990 719 1020 745ZM1020 740Q1013 685 1008 727Q1013 702 1020 745ZM1020 740Q1033 687 1043 729Q1033 704 1020 745ZM1020 740Q1052 706 1074 743Q1052 723 1020 745ZM1020 740Q1059 730 1086 762Q1059 747 1020 745Z"/><path class="d" d="M0 900L0 850C150 850 150 838 300 838C500 838 500 856 700 856C900 856 900 842 1100 842C1350 842 1350 852 1600 852L1600 900Z"/></g></svg></div>
+<div class="scene v-any" data-city="any" aria-hidden="true"><svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice"><g id="art-any"><path class="cl" d="M260 260a32 32 0 0 1 42 -37a50 50 0 0 1 92 -6a35 35 0 0 1 55 43ZM980 200a36 36 0 0 1 47 -41a54 54 0 0 1 100 -6a37 37 0 0 1 58 47Z"/><circle class="sun" cx="1330" cy="330" r="74"/><path class="ln" stroke-dasharray="14 12" d="M560 420C700 380 820 352 960 336"/><path class="c" d="M968 330l128 -10q24 -2 30 6q-5 8 -29 10l-128 10q-8 -8 -1 -16ZM1030 326l-40 46h17l52 -48ZM1040 322l-26 -24h12l38 22ZM976 333l-22 -30h12l24 26Z"/><path class="a" d="M0 640C180 590 330 600 470 625S760 650 900 610 1180 560 1350 590 1520 620 1600 600V900H0Z"/><path class="b" d="M0 700C150 670 280 690 420 705S700 690 860 670 1120 660 1260 690 1480 700 1600 680V900H0Z"/><path class="c" d="M210 770V700h14v-36h-10v-14h46v14h-10v36h14v70ZM1180 770v-40h170v40Z"/><path class="d" d="M0 770H1600V900H0Z"/><path class="lt" d="M120 835H1480" stroke-dasharray="40 30"/></g></svg></div>
 <div class="scene v-seattle" data-city="seattle" aria-hidden="true"><svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice"><g id="art-seattle"><path class="cl" d="M380 330a29 29 0 0 1 37 -33a44 44 0 0 1 81 -7a31 31 0 0 1 48 40ZM960 250a34 34 0 0 1 44 -39a52 52 0 0 1 96 -8a36 36 0 0 1 57 47Z"/><path class="a" d="M780 720L980 560L1090 500L1200 372Q1245 330 1290 372L1390 486L1480 548L1600 630V900H780Z"/><path class="sn" d="M1090 500L1200 372Q1245 330 1290 372L1390 486L1345 470L1322 512L1284 452L1252 520L1216 458L1180 508L1150 476Z"/><path class="b" d="M0 900L0 690C100 690 100 640 200 640C310 640 310 680 420 680C560 680 560 650 700 650C830 650 830 700 960 700C1105 700 1105 670 1250 670C1425 670 1425 700 1600 700L1600 900Z"/><path class="b" d="M330 649h56v391h-56ZM355 626h6v40h-6ZM398 535h62v505h-62ZM460 557h55v483h-55ZM484 524h6v40h-6ZM527 643h39v397h-39ZM543 614h6v40h-6ZM578 539h39v501h-39ZM629 656h60v384h-60ZM656 641h6v40h-6ZM695 615h49v425h-49ZM750 524h61v516h-61ZM817 549h43v491h-43ZM835 520h6v40h-6ZM872 624h48v416h-48Z"/><path class="c" d="M227 300h6v70h-6ZM200 396Q230 366 260 396ZM160 412Q230 384 300 412L284 428H176ZM186 428h88v12h-88ZM206 440C222 560 214 700 186 800H204C226 700 228 560 226 440ZM254 440C238 560 246 700 274 800H256C234 700 232 560 234 440ZM206 600h48v9h-48Z"/><path class="c" d="M10 705l12 43h-25ZM10 728l18 43h-36ZM10 752l23 43h-47ZM10 776l29 43h-57ZM7 812h6v84h-6ZM59 700l13 46h-26ZM59 726l19 46h-38ZM59 751l25 46h-50ZM59 776l31 46h-61ZM56 814h6v85h-6ZM110 698l13 47h-27ZM110 724l19 47h-39ZM110 750l25 47h-51ZM110 776l31 47h-63ZM107 816h6v86h-6ZM154 725l8 29h-17ZM154 742l12 29h-24ZM154 758l16 29h-32ZM154 774l20 29h-39ZM151 798h6v76h-6ZM193 699l13 46h-27ZM193 725l19 46h-39ZM193 751l25 46h-50ZM193 776l31 46h-62ZM190 815h6v86h-6ZM233 703l13 44h-25ZM233 728l18 44h-36ZM233 752l24 44h-47ZM233 776l29 44h-58ZM230 812h6v84h-6ZM281 720l9 32h-19ZM281 738l13 32h-27ZM281 756l18 32h-35ZM281 774l22 32h-43ZM278 802h6v78h-6ZM339 713l11 37h-21ZM339 734l15 37h-31ZM339 755l20 37h-40ZM339 775l25 37h-50ZM336 806h6v81h-6ZM382 718l10 34h-20ZM382 737l14 34h-28ZM382 756l19 34h-37ZM382 775l23 34h-46ZM379 803h6v79h-6ZM419 707l12 41h-24ZM419 730l17 41h-34ZM419 753l22 41h-45ZM419 776l28 41h-55ZM416 810h6v83h-6ZM469 706l12 42h-24ZM469 729l17 42h-35ZM469 753l23 42h-45ZM469 776l28 42h-56ZM466 811h6v83h-6ZM514 726l8 29h-17ZM514 742l12 29h-24ZM514 758l16 29h-31ZM514 774l19 29h-39ZM511 798h6v76h-6ZM562 712l11 38h-22ZM562 733l16 38h-32ZM562 754l21 38h-41ZM562 775l26 38h-51ZM559 807h6v81h-6ZM612 720l9 33h-19ZM612 738l14 33h-27ZM612 756l18 33h-36ZM612 775l22 33h-44ZM609 802h6v78h-6ZM648 720l9 32h-19ZM648 738l13 32h-27ZM648 756l18 32h-35ZM648 774l22 32h-43ZM645 802h6v78h-6ZM706 722l9 32h-18ZM706 739l13 32h-26ZM706 757l17 32h-34ZM706 774l21 32h-43ZM703 801h6v78h-6ZM742 722l9 32h-18ZM742 739l13 32h-26ZM742 757l17 32h-34ZM742 774l21 32h-43ZM739 801h6v78h-6ZM784 726l8 29h-17ZM784 742l12 29h-24ZM784 758l16 29h-31ZM784 774l19 29h-39ZM781 798h6v76h-6ZM836 719l10 33h-19ZM836 737l14 33h-28ZM836 756l18 33h-36ZM836 775l22 33h-45ZM833 803h6v79h-6ZM881 720l9 32h-19ZM881 738l13 32h-27ZM881 756l18 32h-35ZM881 774l22 32h-43ZM878 802h6v78h-6ZM932 716l10 35h-20ZM932 736l15 35h-29ZM932 755l19 35h-38ZM932 775l24 35h-47ZM929 804h6v80h-6ZM974 719l10 33h-19ZM974 738l14 33h-28ZM974 756l18 33h-36ZM974 775l22 33h-44ZM971 802h6v78h-6ZM1020 720l9 33h-19ZM1020 738l14 33h-27ZM1020 756l18 33h-36ZM1020 775l22 33h-44ZM1017 802h6v78h-6ZM1069 713l11 37h-22ZM1069 734l16 37h-31ZM1069 754l20 37h-41ZM1069 775l25 37h-50ZM1066 806h6v81h-6ZM1117 725l8 29h-17ZM1117 742l12 29h-24ZM1117 758l16 29h-32ZM1117 774l20 29h-39ZM1114 798h6v76h-6ZM1157 712l11 38h-22ZM1157 733l16 38h-32ZM1157 754l21 38h-41ZM1157 775l26 38h-51ZM1154 807h6v81h-6ZM1206 721l9 32h-18ZM1206 739l13 32h-27ZM1206 757l17 32h-35ZM1206 774l21 32h-43ZM1203 801h6v78h-6ZM1254 724l9 30h-17ZM1254 741l13 30h-25ZM1254 757l16 30h-33ZM1254 774l20 30h-41ZM1251 799h6v77h-6ZM1290 716l10 36h-20ZM1290 735l15 36h-30ZM1290 755l19 36h-39ZM1290 775l24 36h-48ZM1287 805h6v80h-6ZM1346 705l12 42h-24ZM1346 729l18 42h-35ZM1346 752l23 42h-46ZM1346 776l28 42h-57ZM1343 811h6v84h-6ZM1391 724l9 30h-17ZM1391 741l13 30h-25ZM1391 757l16 30h-33ZM1391 774l20 30h-41ZM1388 799h6v77h-6ZM1437 714l11 37h-21ZM1437 734l15 37h-30ZM1437 755l20 37h-40ZM1437 775l25 37h-49ZM1434 806h6v80h-6ZM1484 710l11 40h-23ZM1484 732l16 40h-33ZM1484 754l22 40h-43ZM1484 776l27 40h-53ZM1481 808h6v82h-6ZM1535 720l9 33h-19ZM1535 738l14 33h-27ZM1535 756l18 33h-36ZM1535 775l22 33h-44ZM1532 802h6v78h-6ZM1571 710l11 40h-23ZM1571 732l16 40h-33ZM1571 754l22 40h-43ZM1571 776l27 40h-53ZM1568 808h6v82h-6ZM0 800h1600v100h-1600Z"/><path class="d" d="M-6 659l14 49h-28ZM-6 686l20 49h-41ZM-6 714l27 49h-54ZM-6 741l33 49h-66ZM-9 782h6v87h-6ZM83 660l14 48h-27ZM83 687l20 48h-39ZM83 713l26 48h-52ZM83 740l32 48h-64ZM80 779h6v86h-6ZM161 748l18 63h-36ZM161 782l26 63h-52ZM161 818l34 63h-68ZM161 852l42 63h-85ZM158 905h6v95h-6ZM208 746l19 65h-37ZM208 782l27 65h-54ZM208 818l35 65h-71ZM208 854l44 65h-87ZM205 909h6v96h-6ZM307 740l21 72h-41ZM307 780l30 72h-60ZM307 820l39 72h-78ZM307 860l48 72h-97ZM304 920h6v100h-6ZM367 745l19 66h-38ZM367 782l27 66h-55ZM367 818l36 66h-72ZM367 855l44 66h-88ZM364 910h6v97h-6ZM448 747l18 64h-37ZM448 782l27 64h-53ZM448 818l35 64h-70ZM448 853l43 64h-86ZM445 907h6v96h-6ZM518 761l14 47h-27ZM518 787l20 47h-39ZM518 813l26 47h-51ZM518 839l32 47h-63ZM515 879h6v86h-6ZM600 760l14 49h-28ZM600 786l20 49h-40ZM600 814l26 49h-53ZM600 840l33 49h-65ZM597 881h6v87h-6ZM671 754l16 55h-32ZM671 785l23 55h-46ZM671 815l30 55h-60ZM671 846l37 55h-74ZM668 892h6v91h-6ZM729 754l16 56h-32ZM729 784l23 56h-46ZM729 816l30 56h-61ZM729 846l37 56h-75ZM726 893h6v91h-6ZM826 752l17 58h-33ZM826 784l24 58h-48ZM826 816l31 58h-63ZM826 848l39 58h-78ZM823 897h6v92h-6ZM885 743l20 68h-39ZM885 781l28 68h-57ZM885 819l37 68h-74ZM885 857l46 68h-91ZM882 913h6v98h-6ZM959 742l20 70h-40ZM959 780l29 70h-58ZM959 820l38 70h-76ZM959 858l47 70h-94ZM956 917h6v99h-6ZM1030 741l20 71h-41ZM1030 780l29 71h-59ZM1030 820l39 71h-77ZM1030 859l48 71h-95ZM1027 918h6v99h-6ZM1099 743l20 68h-39ZM1099 781l28 68h-57ZM1099 819l37 68h-74ZM1099 857l46 68h-91ZM1096 913h6v98h-6ZM1197 747l18 64h-37ZM1197 782l26 64h-53ZM1197 818l35 64h-69ZM1197 853l43 64h-85ZM1194 906h6v95h-6ZM1245 650l17 60h-35ZM1245 683l25 60h-50ZM1245 717l33 60h-65ZM1245 750l40 60h-81ZM1242 800h6v93h-6ZM1320 644l19 67h-38ZM1320 682l28 67h-55ZM1320 718l36 67h-72ZM1320 756l45 67h-89ZM1317 811h6v97h-6ZM1402 653l16 56h-32ZM1402 684l23 56h-47ZM1402 716l30 56h-61ZM1402 747l38 56h-75ZM1399 794h6v91h-6ZM1485 642l20 70h-40ZM1485 680l29 70h-58ZM1485 720l38 70h-76ZM1485 758l47 70h-94ZM1482 817h6v99h-6ZM1544 647l18 63h-36ZM1544 682l26 63h-53ZM1544 718l34 63h-69ZM1544 753l43 63h-85ZM1541 806h6v95h-6ZM1622 648l18 62h-36ZM1622 683l26 62h-52ZM1622 717l34 62h-68ZM1622 752l42 62h-84ZM1619 804h6v95h-6ZM0 852h1600v60h-1600Z"/></g></svg></div>
-<header><h1>2027 華航票價追蹤</h1><p class="soft" id="stamp"></p></header>
+<header><h1 id="title">華航票價追蹤</h1><p class="soft" id="stamp"></p></header>
 <div id="sheet">
 <div class="wash v-seoul" data-city="seoul" aria-hidden="true"><svg viewBox="0 100 1600 800"><use href="#art-seoul"/></svg></div>
 <div class="wash v-singapore" data-city="singapore" aria-hidden="true"><svg viewBox="0 100 1600 800"><use href="#art-singapore"/></svg></div>
+<div class="wash v-any" data-city="any" aria-hidden="true"><svg viewBox="0 100 1600 800"><use href="#art-any"/></svg></div>
 <div class="wash v-seattle" data-city="seattle" aria-hidden="true"><svg viewBox="0 100 1600 800"><use href="#art-seattle"/></svg></div>
 <main>
   <p class="notice" id="notice" hidden></p>
@@ -139,18 +143,27 @@ const D=s=>new Date(s+"T00:00:00Z"),DAY=864e5;
 const md=s=>+s.slice(5,7)+"/"+ +s.slice(8);
 const wd=s=>md(s)+"（"+"日一二三四五六"[D(s).getUTCDay()]+"）";
 const today=new Date(Date.now()+8*36e5).toISOString().slice(0,10);
-// 行政院人事行政總處公布的 2027 年三天以上連假
-const HOL=[["元旦","2027-01-01","2027-01-03"],["春節","2027-02-04","2027-02-10"],["228","2027-02-27","2027-03-01"],["清明","2027-04-03","2027-04-06"],["勞動節","2027-04-30","2027-05-02"],["國慶","2027-10-09","2027-10-11"],["光復節","2027-10-23","2027-10-25"],["行憲紀念日","2027-12-24","2027-12-26"],["跨年","2027-12-31","2028-01-02"]];
-const holiday=(dep,ret)=>(HOL.find(h=>h[1]<=ret&&h[2]>=dep)||[])[0];
+// 舊版資料沒有連假時用這份（2027 年）；之後由 Actions 從政府辦公日曆自動整理
+const HOL0=[["元旦","2027-01-01","2027-01-03"],["春節","2027-02-04","2027-02-10"],["228","2027-02-27","2027-03-01"],["清明","2027-04-03","2027-04-06"],["勞動節","2027-04-30","2027-05-02"],["國慶","2027-10-09","2027-10-11"],["光復節","2027-10-23","2027-10-25"],["行憲紀念日","2027-12-24","2027-12-26"],["跨年","2027-12-31","2028-01-02"]];
+const holiday=(dep,ret)=>((data?.holidays||HOL0).find(h=>h[1]<=ret&&h[2]>=dep)||[])[0];
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 // 瀏覽器常會留著舊版網頁：和線上的檔案比對，不同就重新載入一次
-const VERSION="2026-12-19f";
+const VERSION="2026-12-21a";
 fetch(location.pathname+"?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(t=>{
   const m=t.match(/const VERSION="([^"]+)"/);
   if(m&&m[1]!==VERSION&&!location.search.includes(m[1]))location.replace(location.pathname+"?v="+m[1]);
 }).catch(()=>{});
-let data,cur="seoul",picked=null,sel={out:"",back:""};   // 空字串 = 不分時段
-const season=s=>s<"2027-03-28"?"w1":s<="2027-10-30"?"s":"w2";
+let data,cur="",picked=null,sel={out:"",back:""};   // 空字串 = 不分時段
+// 班表的夏季：三月最後一個週日到十月最後一個週六
+const lastWd=(y,m,w)=>{const x=new Date(Date.UTC(y,m,0));return new Date(+x-((x.getUTCDay()-w+7)%7)*DAY).toISOString().slice(0,10)};
+const year=()=>data?.year||2027;
+const season=s=>s<lastWd(year(),3,0)?"w1":s<=lastWd(year(),10,6)?"s":"w2";
+// 每條航線的設定（舊版資料沒有的欄位用預設值）
+const keys=()=>(data.order||Object.keys(data.routes)).filter(k=>data.routes[k]);
+const from=k=>data.routes[k].from||"TPE";
+const weekday=k=>data.routes[k].weekday??(data.routes[k].to===data.routes[k].back_from?4:3);  // 週一是 0
+const SCENE={ICN:"seoul",GMP:"seoul",SIN:"singapore",SEA:"seattle",YVR:"seattle"};
+const sceneOf=k=>SCENE[data.routes[k].to]||"any";
 const addDays=(s,n)=>new Date(+D(s)+n*DAY).toISOString().slice(0,10);
 // 換季那個週末，回程適用的是下一季的班表
 const times=(key,dep,side="out")=>data.routes[key].times?.[season(side==="back"?addDays(dep,data.routes[key].days):dep)]||{out:[],back:[]};
@@ -187,10 +200,10 @@ const lowest=list=>list.filter(t=>t.price).reduce((a,b)=>!a||b.price<a.price?b:a
 // 用網址重現同一組查詢；西雅圖是不同點進出，要用 Google 航班的行程代碼
 function googleLink(key,t){
   const r=data.routes[key];
-  if(r.to===r.back_from)return"https://www.google.com/travel/flights?hl=zh-TW&gl=TW&curr=TWD&q="+encodeURIComponent(`Flights from TPE to ${r.to} on ${t.dep} through ${t.ret} China Airlines nonstop`);
+  if(r.to===r.back_from)return"https://www.google.com/travel/flights?hl=zh-TW&gl=TW&curr=TWD&q="+encodeURIComponent(`Flights from ${from(key)} to ${r.to} on ${t.dep} through ${t.ret} China Airlines nonstop`);
   const s=(f,b)=>[f<<3|2,b.length,...b],c=x=>[...x].map(ch=>ch.charCodeAt(0));
   const leg=(d,a,b)=>s(3,[...s(2,c(d)),40,0,...s(6,c("CI")),...s(13,[8,1,...s(2,c(a))]),...s(14,[8,1,...s(2,c(b))])]);
-  const bytes=[...leg(t.dep,"TPE",r.to),...leg(t.ret,r.back_from,"TPE"),64,1,72,1,152,1,3];
+  const bytes=[...leg(t.dep,from(key),r.to),...leg(t.ret,r.back_from,from(key)),64,1,72,1,152,1,3];
   return"https://www.google.com/travel/flights/search?hl=zh-TW&gl=TW&curr=TWD&tfs="+btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 }
 
@@ -228,10 +241,10 @@ function flightRows(list,t,side){
     return el("tr",{},el("td",{className:"num"},span(f)),el("td",{className:"soft"},f.no),el("td",{className:"num"+(x?.price&&f.no===hot?" min":"")},x?.price?cost(x):""))})));
 }
 function drawBoard(){
-  document.querySelectorAll("[data-city]").forEach(s=>s.classList.toggle("on",s.dataset.city===cur));
-  $("board").replaceChildren(...["seoul","singapore","seattle"].filter(k=>data.routes[k]).map(key=>{
+  document.querySelectorAll("[data-city]").forEach(s=>s.classList.toggle("on",s.dataset.city===sceneOf(cur)));
+  $("board").replaceChildren(...keys().map(key=>{
     const low=lowest(trips(key));
-    return el("button",{className:"route",type:"button",ariaPressed:String(key===cur),onclick(){cur=key;picked=null;loadSel(key);draw()}},
+    return el("button",{className:"route",type:"button",ariaPressed:String(key===cur),onclick(){cur=key;picked=null;store.set("route",key);loadSel(key);draw()}},
       el("b",{},data.routes[key].name),el("span",{className:"num"},low?nt(low.price):"—"));
   }));
 }
@@ -242,11 +255,11 @@ function draw(){
   const day=list.find(t=>t.dep===picked)||low;
   // 只標最低價；同價的日期都標
   const cheap=new Set(list.filter(t=>tied(t,low)).map(t=>t.dep));
-  $("calTitle").textContent=cur==="seattle"?"每週四出發的票價":"每週五出發的票價";
+  $("calTitle").textContent=`每週${"一二三四五六日"[weekday(cur)]}出發的票價`;
 
   // 所有週次都畫出來，還沒有票價的留一條橫線
-  const first=D("2027-01-01"),want=cur==="seattle"?4:5,months={};
-  for(let t=+first+((want-first.getUTCDay()+7)%7)*DAY;new Date(t).getUTCFullYear()===2027;t+=7*DAY){
+  const first=D(year()+"-01-01"),want=(weekday(cur)+1)%7,months={};
+  for(let t=+first+((want-first.getUTCDay()+7)%7)*DAY;new Date(t).getUTCFullYear()===year();t+=7*DAY){
     const s=new Date(t).toISOString().slice(0,10);(months[+s.slice(5,7)]??=[]).push(s)}
   $("cal").replaceChildren(...Object.entries(months).filter(([,ds])=>ds.some(x=>x>today&&x<=data.horizon)).map(([m,ds])=>el("div",{className:"month"},el("span",{},m+"月"),...ds.map(dep=>{
     const t=list.find(x=>x.dep===dep),num=String(+dep.slice(8));
@@ -376,6 +389,8 @@ let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>data&&d
   if(data.demo)notice("這是示意資料，不是真實票價。");
   else if(age>14)notice(`票價已經 ${Math.floor(age)} 天沒有更新，到 GitHub 的 Actions 頁面查看執行記錄。`);
   else if(data.errors?.length)notice("最近一次更新有部分查詢失敗："+data.errors[0]);
+  $("title").textContent=document.title=`${year()} 華航票價追蹤`;
+  cur=keys().includes(store.get("route"))?store.get("route"):keys()[0];
   loadSel(cur);$("content").hidden=false;draw();
 })();
 </script>

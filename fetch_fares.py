@@ -16,52 +16,119 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-# ---- 可以調整的設定 ----------------------------------------------------
-YEAR = 2027
-ORIGIN = "TPE"
+# ---- 設定 --------------------------------------------------------------
+# 要查的年份、航線、促銷檔期都寫在 config.json，換地點只要改那個檔案
+CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
 AIRLINE = "CI"
 ADULTS = 1
 TRAVEL_CLASS = 1          # 1 經濟艙、2 豪華經濟艙、3 商務艙
-ROUTES = {
-    # fix：固定追蹤的去程、回程航班。改成別班時，舊航班的記錄會另外保留
-    # update_days：每個月哪幾天更新。首爾、新加坡一輪各 5～6 次查詢，西雅圖一輪約 43 次
-    "seoul": {"name": "首爾", "kind": "calendar", "to": "ICN", "back_from": "ICN",
-              "weekday": 4, "days": 2, "fix": ("CI 160", "CI 161"),
-              "update_days": (2, 6, 9, 13, 16, 20, 23, 27)},
-    "singapore": {"name": "新加坡", "kind": "calendar", "to": "SIN", "back_from": "SIN",
-                  "weekday": 4, "days": 2, "fix": ("CI 753", "CI 754"),
-                  "update_days": (2, 6, 9, 13, 16, 20, 23, 27)},
-    "seattle": {"name": "西雅圖", "kind": "openjaw", "to": "SEA", "back_from": "YVR",
-                "weekday": 3, "days": 9, "update_days": (4, 16, 25),
-                "out_hours": "18,23", "back_hours": "0,5"},
-}
+HOME = "TPE"              # 沒寫 from 就從桃園出發
 HORIZON_DAYS = 328        # Google 航班大約只能查到 330 天內
 MAX_PER_RUN = 45          # 免費方案每小時上限 50 次
 MAX_FAILS_IN_A_ROW = 3
 MAX_EMPTY = 4             # 同一段月曆空白這麼多次，才相信真的沒有票價
 TIMES_REFRESH_DAYS = 60   # 航班時刻隔幾天重新確認
-# 華航促銷檔期（名稱、開始、結束、是否為預估）。官方公布後把日期改掉、True 改成 False
-PROMOS = [
-    ("週年慶", "2026-12-11", "2026-12-18", False),
-    ("春季線上旅展", "2027-05-14", "2027-06-06", True),
-    ("秋季線上旅展", "2027-10-15", "2027-11-10", True),
-    ("週年慶", "2027-12-11", "2027-12-18", True),
-]
 MEMBER_DAY = 16           # 每月會員日；有時早上 10 點才開賣，所以當天改在 11 點多查
 NOTIFY_DROP = 0.01        # 比歷史低價再便宜 1% 以上才通知，避免差幾塊錢也跳出來
 # 連假降價通知：行程碰到連假的日期，票價比追蹤以來的高點低 25% 以上就通知
 HOLIDAY_DROP = 0.25
 HOLIDAY_AGAIN = 0.05      # 通知過之後，要再便宜 5% 才會再通知一次
-HOLIDAYS = [              # 和 index.html 的 HOL 相同（人事行政總處公告的 2027 年連假）
-    ("元旦", "2027-01-01", "2027-01-03"), ("春節", "2027-02-04", "2027-02-10"),
-    ("228", "2027-02-27", "2027-03-01"), ("清明", "2027-04-03", "2027-04-06"),
-    ("勞動節", "2027-04-30", "2027-05-02"), ("國慶", "2027-10-09", "2027-10-11"),
-    ("光復節", "2027-10-23", "2027-10-25"), ("行憲紀念日", "2027-12-24", "2027-12-26"),
-    ("跨年", "2027-12-31", "2028-01-02"),
-]
-# 航空公司的班表分夏季、冬季，起飛時間可能不同
-SUMMER = (dt.date(2027, 3, 28), dt.date(2027, 10, 30))
+# 連假從政府辦公日曆自動整理（資料：github.com/ruyut/TaiwanCalendar，整理自人事行政總處）
+CALENDAR_URL = "https://raw.githubusercontent.com/ruyut/TaiwanCalendar/master/data/{}.json"
+HOLIDAY_NAMES = [("開國", "元旦"), ("小年夜", "春節"), ("除夕", "春節"), ("春節", "春節"),
+                 ("和平", "228"), ("兒童", "清明"), ("清明", "清明"), ("勞動", "勞動節"),
+                 ("端午", "端午"), ("中秋", "中秋"), ("教師", "教師節"), ("國慶", "國慶"),
+                 ("光復", "光復節"), ("行憲", "行憲紀念日")]
 # ------------------------------------------------------------------------
+
+WEEK = "一二三四五六日"
+PART_OF_DAY = {"凌晨": "0,5", "早上": "6,11", "上午": "6,11", "中午": "11,13",
+               "下午": "12,17", "傍晚": "16,19", "晚上": "18,23"}
+
+
+class ConfigError(Exception):
+    pass
+
+
+def parse_day(text, field, name):
+    """「週五」「星期四晚上」→ (星期幾, 起飛時段)。週一是 0。"""
+    t = str(text or "").strip()
+    for w in ("週", "周", "星期", "禮拜"):
+        t = t.replace(w, "", 1) if t.startswith(w) else t
+    if not t or t[0] not in WEEK + "天":
+        raise ConfigError(f"{name} 的 {field} 要寫成「週五」或「週四晚上」這樣，現在是「{text}」")
+    rest = t[1:].strip()
+    if rest and rest not in PART_OF_DAY:
+        raise ConfigError(f"{name} 的 {field} 時段只能寫 {'、'.join(PART_OF_DAY)}，現在是「{rest}」")
+    return WEEK.index(t[0]) if t[0] in WEEK else 6, PART_OF_DAY.get(rest)
+
+
+def read_config(path=CONFIG):
+    with open(path, encoding="utf-8") as f:
+        try:
+            cfg = json.load(f)
+        except json.JSONDecodeError as e:
+            raise ConfigError(f"config.json 格式有誤，第 {e.lineno} 行附近：常見原因是少了逗號、多了逗號，或引號不成對") from None
+    year = cfg.get("year")
+    if not isinstance(year, int) or not 2025 <= year <= 2100:
+        raise ConfigError("config.json 的 year 要寫西元年，例如 2028")
+    routes = {}
+    for i, c in enumerate(cfg.get("routes") or []):
+        name = str(c.get("name") or f"第 {i + 1} 條航線").strip()
+        code = lambda k, v: (v or "").strip().upper()
+        to = code("to", c.get("to"))
+        frm = code("from", c.get("from")) or HOME
+        back_from = code("back_from", c.get("back_from")) or to
+        for k, v in (("to", to), ("from", frm), ("back_from", back_from)):
+            if len(v) != 3 or not v.isalpha():
+                raise ConfigError(f"{name} 的 {k} 要寫三個英文字母的機場代碼，例如 HND")
+        wd, out_hours = parse_day(c.get("out"), "out", name)
+        bd, back_hours = parse_day(c.get("back"), "back", name)
+        days = c.get("days") or ((bd - wd) % 7 or 7)
+        if not isinstance(days, int) or not 1 <= days <= 30 or (wd + days) % 7 != bd:
+            raise ConfigError(f"{name} 的 days 是 {days} 天，但{c.get('out')}出發、{c.get('back')}回來對不上")
+        fix = [str(x).strip().upper().replace("CI", "CI ").replace("  ", " ") for x in c.get("flights") or []]
+        openjaw = back_from != to
+        if fix and len(fix) != 2:
+            raise ConfigError(f"{name} 的 flights 要寫兩班：先寫去程，再寫回程")
+        if fix and openjaw:
+            raise ConfigError(f"{name} 去回是不同機場，不能指定 flights，請改用 out、back 的時段（例如「週四晚上」）")
+        key = f"{frm}-{to}" + (f"-{back_from}" if openjaw else "") + f"-{wd}{days}"
+        if key.lower() in routes:
+            raise ConfigError(f"{name} 和另一條航線重複了")
+        routes[key.lower()] = {
+            "name": name, "from": frm, "to": to, "back_from": back_from,
+            "kind": "openjaw" if openjaw else "calendar", "weekday": wd, "days": days,
+            "fix": fix, "out_hours": out_hours, "back_hours": back_hours,
+            "update_days": tuple(c.get("update_days") or ((4, 16, 25) if openjaw else (2, 6, 9, 13, 16, 20, 23, 27))),
+            "label": f"{c.get('out')}出發、{c.get('back')}回來"}
+    if not routes:
+        raise ConfigError("config.json 裡沒有任何航線")
+    promos = []
+    for p in cfg.get("promos") or []:
+        try:
+            a, b = d(p["from"]), d(p.get("to") or p["from"])
+        except (KeyError, ValueError, TypeError):
+            raise ConfigError(f"促銷檔期「{p.get('name')}」的日期要寫成 2027-05-14 這樣") from None
+        promos.append((p.get("name") or "促銷", str(a), str(b), bool(p.get("est"))))
+    return year, routes, promos
+
+
+def last_weekday(y, m, wd):
+    x = dt.date(y + (m == 12), m % 12 + 1, 1) - dt.timedelta(days=1)
+    return x - dt.timedelta(days=(x.weekday() - wd) % 7)
+
+
+def setup(path=CONFIG):
+    global YEAR, ROUTES, PROMOS, SUMMER
+    YEAR, ROUTES, PROMOS = read_config(path)
+    # 航空公司的班表分夏季（三月最後一個週日起）、冬季，起飛時間可能不同
+    SUMMER = (last_weekday(YEAR, 3, 6), last_weekday(YEAR, 10, 5))
+
+
+def d(s):
+    return dt.date.fromisoformat(s)
+
 
 API = "https://serpapi.com/search.json"
 ACCOUNT = "https://serpapi.com/account.json"
@@ -121,10 +188,6 @@ def check_error(res):
     raise RuntimeError(err)
 
 
-def d(s):
-    return dt.date.fromisoformat(s)
-
-
 def promo_list():
     days = [("會員日", f"{YEAR}-{m:02d}-{MEMBER_DAY}", f"{YEAR}-{m:02d}-{MEMBER_DAY}", False)
             for m in range(1, 13)]
@@ -174,15 +237,18 @@ def build_jobs(data, today):
             jobs += [{"id": f"{key}:{x}", "route": key, "dates": [x]}
                      for x in departures(route, today)]
             continue
-        hours = [fixed_hours(rd, side, no) for side, no in zip(("out", "back"), route["fix"])]
-        if not all(hours):
-            print(f"{route['name']} 的班表裡找不到 {'、'.join(route['fix'])}，先不查")
-            continue
+        if route["fix"]:
+            hours = [fixed_hours(rd, side, no) for side, no in zip(("out", "back"), route["fix"])]
+            if not all(hours):
+                print(f"{route['name']} 的班表裡找不到 {'、'.join(route['fix'])}，先不查")
+                continue
+        else:                                   # 沒指定航班：查全部班次，可用時段篩選
+            hours = [route["out_hours"], route["back_hours"]]
         visible, days = set(departures(route, today)), all_departures(route)
         for i in range(0, len(days), 9):        # 一次查詢最多約兩個月
             part = [x for x in days[i:i + 9] if x in visible]
             if part:
-                jobs.append({"id": f"{key}:{'+'.join(route['fix'])}:{i // 9}", "route": key,
+                jobs.append({"id": f"{key}:{tag(route['fix'])}:{i // 9}", "route": key,
                              "dates": part, "hours": hours})
     return jobs
 
@@ -230,10 +296,9 @@ def query_calendar(route, j, key, fresh=False):
     dates = j["dates"]
     res = http_json(API, {
         "engine": "google_flights_calendar", "type": 1, "api_key": key,
-        "departure_id": ORIGIN, "arrival_id": route["to"],
-        "date_range_start": dates[0], "date_range_end": dates[-1],
-        "round_trip_days": route["days"], "outbound_times": j["hours"][0],
-        "return_times": j["hours"][1], **COMMON, **({"no_cache": "true"} if fresh else {})})
+        "departure_id": route["from"], "arrival_id": route["to"],
+        "date_range_start": dates[0], "date_range_end": dates[-1], "round_trip_days": route["days"],
+        **{k: h for k, h in zip(("outbound_times", "return_times"), j["hours"]) if h}, **COMMON, **({"no_cache": "true"} if fresh else {})})
     try:
         check_error(res)
     except NoResult:
@@ -253,15 +318,16 @@ def itinerary(route, x):
     """整趟行程的查詢參數。"""
     back = x + dt.timedelta(days=route["days"])
     if route["kind"] == "calendar":
-        return {"engine": "google_flights", "type": 1, "departure_id": ORIGIN,
+        return {"engine": "google_flights", "type": 1, "departure_id": route["from"],
                 "arrival_id": route["to"], "outbound_date": str(x), "return_date": str(back),
                 "show_hidden": "true", **COMMON}
     legs = [
-        {"departure_id": ORIGIN, "arrival_id": route["to"], "date": str(x),
+        {"departure_id": route["from"], "arrival_id": route["to"], "date": str(x),
          "times": route["out_hours"]},
-        {"departure_id": route["back_from"], "arrival_id": ORIGIN, "date": str(back),
+        {"departure_id": route["back_from"], "arrival_id": route["from"], "date": str(back),
          "times": route["back_hours"]},
     ]
+    legs = [{k: v for k, v in leg.items() if v} for leg in legs]
     return {"engine": "google_flights", "type": 3, "multi_city_json": json.dumps(legs),
             "show_hidden": "true", **COMMON}
 
@@ -358,8 +424,50 @@ def md(x):
     return f"{int(x[5:7])}/{int(x[8:])}"
 
 
-def holiday_of(dep, ret):
-    return next((n for n, a, b in HOLIDAYS if a <= ret and b >= dep), None)
+def fetch_calendar(year):
+    try:
+        with urllib.request.urlopen(CALENDAR_URL.format(year), timeout=30) as r:
+            return {x["date"][:4] + "-" + x["date"][4:6] + "-" + x["date"][6:]: x for x in json.load(r)}
+    except Exception:
+        return None
+
+
+def long_weekends(year, this, nxt):
+    """三天以上的連假：[名稱, 第一天, 最後一天]。隔年元旦還沒公布時，先假設元旦放假。"""
+    if nxt is None:
+        nxt = {}
+        for i in range(10):
+            x = dt.date(year + 1, 1, 1) + dt.timedelta(days=i)
+            nxt[str(x)] = {"isHoliday": i == 0 or x.weekday() >= 5, "description": "開國紀念日" * (i == 0)}
+    days = {**this, **nxt}
+    out, run = [], []
+    for x in sorted(days) + ["9999-12-31"]:
+        if x in days and days[x]["isHoliday"] and (not run or d(x) - d(run[-1]) == dt.timedelta(days=1)):
+            run.append(x)
+            continue
+        if len(run) >= 3 and run[0][:4] == str(year):
+            notes = [days[y]["description"] for y in run if days[y]["description"]]
+            names = [n for t in notes for k, n in HOLIDAY_NAMES if k in t]
+            name = "跨年" if run[-1][:4] != run[0][:4] else (names or notes or ["連假"])[0]
+            out.append([name, run[0], run[-1]])
+        run = [x] if x in days and days[x]["isHoliday"] else []
+    return out
+
+
+def refresh_holidays(data):
+    """把今年的連假存進 fares.json，網頁和連假通知都用這份。抓不到就沿用上次的。"""
+    this = fetch_calendar(YEAR)
+    if this is None:
+        print(f"讀不到 {YEAR} 年的政府辦公日曆，連假先沿用上次的資料")
+        return
+    found = long_weekends(YEAR, this, fetch_calendar(YEAR + 1))
+    if found != data.get("holidays"):
+        print("連假：", "、".join(f"{n} {md(a)}～{md(b)}" for n, a, b in found))
+    data["holidays"] = found
+
+
+def holiday_of(dep, ret, data):
+    return next((n for n, a, b in data.get("holidays", []) if a <= ret and b >= dep), None)
 
 
 def holiday_drops(data, today):
@@ -370,7 +478,7 @@ def holiday_drops(data, today):
     out = []
     for k in ROUTES:
         for dep, t in sorted(data["routes"][k]["trips"].items()):
-            name, price = holiday_of(dep, t["ret"]), t["price"]
+            name, price = holiday_of(dep, t["ret"], data), t["price"]
             if not name or not price or t["checked"] != str(today) or dep <= str(today):
                 continue
             real = [(h[1], h[0]) for h in t["hist"] if h[1] and len(h) == 2]
@@ -439,15 +547,18 @@ def switch_flights(route, rd):
     推算：去程那班的最低總價 + 回程那班的最低總價 - 不分時段的最低總價。
     推算的價格在變動記錄和歷史低價裡多一個 1，網頁會標「約」。"""
     fix = list(route["fix"])
-    if rd.get("fix") == fix:
+    if (rd.get("fix") or []) == fix:
         return
     old = rd.setdefault("old", {})
-    old["+".join(rd["fix"]) if rd.get("fix") else "all"] = {
-        "trips": rd["trips"], "flights": rd.get("flights", {}), "best": rd["best"]}
+    if rd["trips"]:
+        old[tag(rd.get("fix"))] = {"trips": rd["trips"], "flights": rd.get("flights", {}), "best": rd["best"]}
     rd.pop("notified", None)
-    back = old.pop("+".join(fix), None)
+    back = old.pop(tag(fix), None)
     if back:                                    # 換回以前追蹤過的組合，接著記錄
-        rd.update(fix=fix, trips=back["trips"], best=back["best"], flights={})
+        rd.update(fix=fix, trips=back["trips"], best=back["best"], flights=back.get("flights", {}))
+        return
+    if not fix:
+        rd.update(fix=[], trips={}, best=[], flights={})
         return
     base, trips = old.get("all", {}), {}
     fl = base.get("flights", {})
@@ -463,6 +574,10 @@ def switch_flights(route, rd):
     if trips:
         low = min((t["price"], dep) for dep, t in trips.items())
         rd["best"] = [[min(t["checked"] for t in trips.values()), *low]]
+
+
+def tag(fix):
+    return "+".join(fix or []) or "all"
 
 
 def update_best(route_data, today):
@@ -486,6 +601,7 @@ def load():
     data.setdefault("jobs", {})
     data.setdefault("empty", {})
     data.setdefault("routes", {})
+    arrange(data)
     for key, r in ROUTES.items():
         rd = data["routes"].setdefault(key, {"trips": {}, "best": []})
         rd.setdefault("times", {})
@@ -500,8 +616,59 @@ def load():
             t.pop("fl_try", None)
         if r["kind"] == "calendar":
             switch_flights(r, rd)
-        rd.update(update_days=list(r["update_days"]), name=r["name"], to=r["to"], back_from=r["back_from"], days=r["days"])
+        rd.update(update_days=list(r["update_days"]), name=r["name"], to=r["to"], back_from=r["back_from"],
+                  days=r["days"], **{"from": r["from"]}, weekday=r["weekday"], label=r["label"])
+    data["order"] = list(ROUTES)
+    data["year"] = YEAR
     return data
+
+
+def weekday_of(rd):
+    if "weekday" in rd:
+        return rd["weekday"]
+    first = min(rd.get("trips") or {"": 0}) or None
+    return d(first).weekday() if first else None
+
+
+def arrange(data):
+    """照 config.json 整理航線。換年份或拿掉的航線收進 archive，換回來時接著用。"""
+    global CHANGED
+    before = json.dumps([data.get("year"), sorted(data["routes"])])
+    arch = data.setdefault("archive", {})
+    if data.get("year") and data["year"] != YEAR:
+        print(f"年份從 {data['year']} 換成 {YEAR}，舊資料收進 archive")
+        arch.setdefault(str(data["year"]), {}).update(data["routes"])
+        data.update(routes={}, jobs={}, empty={})
+        data.pop("holidays", None)
+    shelf = arch.setdefault(str(YEAR), {})
+    for key, r in ROUTES.items():
+        if key in data["routes"]:
+            continue
+        pool = [(k, data["routes"]) for k in data["routes"] if k not in ROUTES] + [(k, shelf) for k in shelf]
+        same = lambda rd: (rd.get("to"), rd.get("back_from"), rd.get("days"), rd.get("from", HOME),
+                           weekday_of(rd)) == (r["to"], r["back_from"], r["days"], r["from"], r["weekday"])
+        hit = next(((k, box) for k, box in pool if same(box[k])), None)
+        if hit:                                 # 同一條航線換了名字或從 archive 拿回來
+            old, box = hit
+            data["routes"][key] = box.pop(old)
+            for group in (data["jobs"], data["empty"]):
+                for j in [j for j in group if j.startswith(old + ":")]:
+                    group[key + j[len(old):]] = group.pop(j)
+    for k in [k for k in data["routes"] if k not in ROUTES]:
+        print(f"{data['routes'][k].get('name', k)} 不在 config.json 裡，記錄收進 archive")
+        shelf[k] = data["routes"].pop(k)
+    arch = {y: v for y, v in arch.items() if v}
+    data["archive"] = arch
+    CHANGED = before != json.dumps([YEAR, sorted(data["routes"])]) or data.get("order") != list(ROUTES)
+
+
+def estimate(data, today):
+    """每個月大約會用掉的查詢次數。"""
+    n = 0
+    for r in ROUTES.values():
+        weeks = sum(1 for x in all_departures(r) if today < x <= today + dt.timedelta(days=HORIZON_DAYS))
+        n += (weeks if r["kind"] == "openjaw" else -(-weeks // 9)) * len(r["update_days"])
+    return n
 
 
 def save(data):
@@ -512,7 +679,15 @@ def save(data):
     os.replace(tmp, OUT)
 
 
+CHANGED = False
+
+
 def main():
+    try:
+        setup()
+    except (ConfigError, OSError) as e:
+        print("設定檔有問題：", e)
+        return 1
     if os.environ.get("TEST_NOTICE") == "true":
         send_notice("測試通知", ["看到這則通知，代表通知設定成功。這次沒有查詢票價。", ""])
         return 0
@@ -523,6 +698,12 @@ def main():
     now = dt.datetime.now(TAIPEI)
     today = now.date()
     data = load()
+    use = estimate(data, today)
+    print(f"航線：{'、'.join(r['name'] for r in ROUTES.values())}，每月大約要查 {use} 次")
+    if use > 250:
+        print("注意：超過免費方案每月 250 次，有些更新日會查不完")
+    if CHANGED or not data.get("holidays"):
+        refresh_holidays(data)
     if (today.day == MEMBER_DAY and now.hour < 10
             and os.environ.get("GITHUB_EVENT_NAME") == "schedule"):
         print("今天是會員日，等 11 點多促銷開賣後再查")
@@ -581,7 +762,7 @@ def main():
                 continue
             back = None
             # 用固定的去程來查回程，順便得到這個組合的實際總價，拿來核對月曆查詢
-            want = route.get("fix", [None])[0]
+            want = (route["fix"] or [None])[0]
             via = next((f for f in out if f["no"] == want), out[0] if out else {})
             if via.get("token"):
                 back = attempt(label + "（回程）", lambda: query_flights(
@@ -599,7 +780,7 @@ def main():
                 return
             route, rd = ROUTES[j["route"]], data["routes"][j["route"]]
             label = f"{route['name']} {j['dates'][0]}" + (
-                f"～{j['dates'][-1]}（{'＋'.join(route['fix'])}）" if "hours" in j else "")
+                f"～{j['dates'][-1]}" + (f"（{'＋'.join(route['fix'])}）" if route["fix"] else "") if "hours" in j else "")
             blank = object()
 
             def call(fresh):
@@ -629,7 +810,7 @@ def main():
                        price, today)
             data["jobs"][j["id"]] = str(today)
             print("完成：", label, " ".join(f"{k[5:]}={v}" for k, v in got.items()))
-            for t in rd["times"].values() if "hours" in j else []:     # 兩種查法互相核對
+            for t in rd["times"].values() if "hours" in j and route["fix"] else []:     # 兩種查法互相核對
                 one = next((f["price"] for f in t["back"] if f["no"] == route["fix"][1]), None)
                 if one and t.get("via") == route["fix"][0] and t["date"] in got:
                     print(f"  核對 {t['date']}：{t['on']} 單日查詢 {one}，這次月曆 {got[t['date']]}")
@@ -639,7 +820,7 @@ def main():
     jobs = build_jobs(data, today)
     held = [rd.get("hold") for rd in data["routes"].values()]
     todo = due_jobs(jobs, data, today, left - st["used"])
-    changed = renewed or held != [rd.get("hold") for rd in data["routes"].values()]
+    changed = renewed or CHANGED or held != [rd.get("hold") for rd in data["routes"].values()]
     room = cap - st["used"]
     print(f"今天要查 {len(todo)} 次" + (f"，這次先做 {room} 次" if len(todo) > room else ""))
     run_prices(todo)
@@ -652,6 +833,8 @@ def main():
     data["jobs"] = {k: v for k, v in data["jobs"].items() if k in live}
     data["empty"] = {k: v for k, v in data["empty"].items() if k in live}
     data.pop("spent", None)
+    if today.day in (1, 15) or not data.get("holidays"):
+        refresh_holidays(data)                  # 政府公布新年度日曆後自動更新
     data.update(errors=errors[:5], left=left, year=YEAR, promos=promo_list(),
                 last_run=now.isoformat(timespec="minutes"),
                 horizon=str(today + dt.timedelta(days=HORIZON_DAYS)))
