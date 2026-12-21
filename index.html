@@ -156,7 +156,7 @@ const HOL0=[["元旦","2027-01-01","2027-01-03"],["春節","2027-02-04","2027-02
 const holiday=(dep,ret)=>((data?.holidays||HOL0).find(h=>h[1]<=ret&&h[2]>=dep)||[])[0];
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 // 瀏覽器常會留著舊版網頁：和線上的檔案比對，不同就重新載入一次
-const VERSION="2026-12-21d";
+const VERSION="2026-12-21e";
 fetch(location.pathname+"?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(t=>{
   const m=t.match(/const VERSION="([^"]+)"/);
   if(m&&m[1]!==VERSION&&!location.search.includes(m[1]))location.replace(location.pathname+"?v="+m[1]);
@@ -251,13 +251,12 @@ function flightRows(list,t,side){
 }
 function drawBoard(){
   document.querySelectorAll("[data-city]").forEach(s=>s.classList.toggle("on",s.dataset.city===sceneOf(cur)));
-  const dl=data.deals?.items?.length?Math.min(...data.deals.items.map(x=>x.price)):null;
   $("board").replaceChildren(...keys().map(key=>{
     const low=lowest(trips(key));
     return el("button",{className:"route",type:"button",ariaPressed:String(key===cur),onclick(){cur=key;picked=null;store.set("route",key);loadSel(key);draw()}},
       el("b",{},data.routes[key].name),el("span",{className:"num"},low?nt(low.price):"—"));
-  }),...(hasDeals()?[el("button",{className:"route",type:"button",ariaPressed:String(cur==="deals"),title:"各地特價，價格是最低的一筆",onclick(){cur="deals";picked=null;store.set("route","deals");draw()}},
-      el("b",{},"特價"),el("span",{className:"num"},dl?nt(dl):"—"))]:[]));
+  }),...(hasDeals()?[el("button",{className:"route",type:"button",ariaPressed:String(cur==="deals"),title:"從桃園出發的各地特價",onclick(){cur="deals";picked=null;store.set("route","deals");draw()}},
+      el("b",{},"驚喜特價"))]:[]));
 }
 
 function draw(){
