@@ -94,6 +94,11 @@ summary{cursor:pointer;padding:12px 0;font-weight:500}details>div{padding-bottom
 .fl{width:100%;border-collapse:collapse;font-size:15px}.fl td{padding:5px 0;border-bottom:1px solid var(--line)}.fl td:last-child{text-align:right}.fl .num{font-size:17px}.fl .min{color:var(--price)}
 .chart{position:relative;margin-top:8px}.chart svg{display:block;width:100%;overflow:visible}
 .tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--panel);font-size:13px;line-height:1.35;padding:5px 9px;border-radius:4px;white-space:nowrap;transform:translate(-50%,-100%)}
+/* 特價清單 */
+.deals{width:100%;border-collapse:collapse;font-size:15px}.deals td{padding:7px 0;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.35}
+.deals td+td{padding-left:12px}.deals small{display:block;font-size:13px;color:var(--soft)}.deals .num{font-size:18px;color:var(--price)}
+@media(max-width:560px){.deals .w{display:none}.deals td+td{padding-left:8px}}
+.deals a{text-decoration:none}.deals a:hover b{text-decoration:underline}.deals s{color:var(--soft)}.deals .r{text-align:right;white-space:nowrap}
 footer{padding-top:20px;padding-bottom:24px;font-size:13px;color:var(--soft)}
 [hidden]{display:none!important}
 @media(max-width:800px){
@@ -130,6 +135,7 @@ footer{padding-top:20px;padding-bottom:24px;font-size:13px;color:var(--soft)}
       <p class="soft" id="key">紅字是最低價，差不到 10 元視為同價。「連」代表碰到連假</p>
     </section>
     <details id="more"><summary>各航班價格與走勢</summary><div id="moreBody"></div></details>
+    <details id="dealBox" hidden><summary id="dealTitle">特價</summary><div id="dealBody"></div></details>
   </div>
 </main>
 <footer>一位成人、經濟艙、華航直飛、含稅的整趟價格，資料來自 Google 航班，不含會員價和折扣碼。下單前請以<a href="https://www.china-airlines.com/tw/zh" target="_blank" rel="noopener">華航官網</a>為準。</footer>
@@ -148,7 +154,7 @@ const HOL0=[["元旦","2027-01-01","2027-01-03"],["春節","2027-02-04","2027-02
 const holiday=(dep,ret)=>((data?.holidays||HOL0).find(h=>h[1]<=ret&&h[2]>=dep)||[])[0];
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 // 瀏覽器常會留著舊版網頁：和線上的檔案比對，不同就重新載入一次
-const VERSION="2026-12-21a";
+const VERSION="2026-12-21b";
 fetch(location.pathname+"?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(t=>{
   const m=t.match(/const VERSION="([^"]+)"/);
   if(m&&m[1]!==VERSION&&!location.search.includes(m[1]))location.replace(location.pathname+"?v="+m[1]);
@@ -273,7 +279,7 @@ function draw(){
         if(now)scrollBy({top:now.getBoundingClientRect().top-was,behavior:"instant"})}},
       el("small",{},num+(t.hol?" 連":"")),el("span",{className:"num"},t.price.toLocaleString("en-US")))}))));
 
-  drawAnswer(day,low,list);drawMore(day,all);
+  drawAnswer(day,low,list);drawMore(day,all);drawDeals();
 }
 
 // 某一天是不是在促銷檔期內
@@ -335,6 +341,26 @@ function drawMore(t,all){
   chart(c1,pts,120);
   chart(c2,sel.out||sel.back?history(all):data.routes[cur].best.map(b=>({x:b[0],y:b[1],note:wd(b[2])+"出發"})),140);
 }
+
+// Google 航班特價：從出發機場飛往各地、比平常便宜的來回票
+const PORT={TPE:"桃園",TSA:"松山",KHH:"高雄",RMQ:"台中"};
+const hm=m=>m>=60?`${Math.floor(m/60)} 小時${m%60?` ${m%60} 分`:""}`:`${m} 分`;
+function drawDeals(){
+  const plan=data.deals_plan,got=data.deals,box=$("dealBody");
+  $("dealBox").hidden=!plan&&!got;if($("dealBox").hidden)return;
+  const from=PORT[(got||plan).from]||(got||plan).from,when=plan?`每週${plan.weekdays.map(w=>"一二三四五六日"[w]).join("、")}更新`:"";
+  $("dealTitle").textContent=`從${from}出發的特價`;
+  if(!$("dealBox").open)return;
+  if(!got){box.replaceChildren(el("p",{className:"soft"},`${md(plan.start)} 開始查，${when}。`));return}
+  box.replaceChildren(
+    el("p",{className:"soft"},`${md(got.checked)} 查到 ${got.items.length} 筆，${when}。依便宜幾成排序；「平常」是 Google 依這條航線過去一年的價格算出的一般價格。廉價航空通常不含托運行李。`),
+    el("table",{className:"deals"},el("tbody",{},...got.items.map(x=>el("tr",{},
+      el("td",{},el("a",{href:x.flight_link||"#",target:"_blank",rel:"noopener"},el("b",{},x.name)),el("small",{},`${x.country||""} ${x.arrival_airport_code||""}`)),
+      el("td",{},...[x.outbound_date,"–",x.return_date].map(v=>v==="–"?v:el("span",{},md(v),el("span",{className:"w"},"（"+"日一二三四五六"[D(v).getUTCDay()]+"）"))),el("small",{},[x.airline||"航空公司未標示",x.stops?`轉 ${x.stops} 次`:"直飛",x.flight_duration?hm(x.flight_duration):""].filter(Boolean).join("，"))),
+      el("td",{className:"r"},el("span",{className:"num"},nt(x.price)),...(x.average_price?[el("small",{},"平常 ",el("s",{},nt(x.average_price)))]:[]),...(x.discount_percentage?[el("small",{},`便宜 ${x.discount_percentage}%`)]:[]))))))
+  );
+}
+$("dealBox").ontoggle=drawDeals;
 
 function chart(box,pts,H){
   box.replaceChildren();

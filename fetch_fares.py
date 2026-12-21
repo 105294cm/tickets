@@ -111,7 +111,19 @@ def read_config(path=CONFIG):
         except (KeyError, ValueError, TypeError):
             raise ConfigError(f"促銷檔期「{p.get('name')}」的日期要寫成 2027-05-14 這樣") from None
         promos.append((p.get("name") or "促銷", str(a), str(b), bool(p.get("est"))))
-    return year, routes, promos
+    deals = None
+    c = cfg.get("deals")
+    if c:
+        try:
+            start = str(d(c.get("start") or "2000-01-01"))
+        except ValueError:
+            raise ConfigError("deals 的 start 要寫成 2027-01-19 這樣") from None
+        days = sorted({parse_day(x, "deals 的 days", "特價查詢")[0] for x in c.get("days") or ["週一", "週四"]})
+        frm = (c.get("from") or HOME).strip().upper()
+        if len(frm) != 3 or not frm.isalpha():
+            raise ConfigError("deals 的 from 要寫三個英文字母的機場代碼，例如 TPE")
+        deals = {"from": frm, "start": start, "weekdays": days}
+    return year, routes, promos, deals
 
 
 def last_weekday(y, m, wd):
@@ -120,8 +132,8 @@ def last_weekday(y, m, wd):
 
 
 def setup(path=CONFIG):
-    global YEAR, ROUTES, PROMOS, SUMMER
-    YEAR, ROUTES, PROMOS = read_config(path)
+    global YEAR, ROUTES, PROMOS, SUMMER, DEALS
+    YEAR, ROUTES, PROMOS, DEALS = read_config(path)
     # 航空公司的班表分夏季（三月最後一個週日起）、冬季，起飛時間可能不同
     SUMMER = (last_weekday(YEAR, 3, 6), last_weekday(YEAR, 10, 5))
 
@@ -580,6 +592,38 @@ def tag(fix):
     return "+".join(fix or []) or "all"
 
 
+DEALS_KEEP = 30            # 特價記錄保留最近幾次，用來看 Google 多久換一批
+DEALS_RESERVE = 10         # 額度剩這麼少時，特價先不查，留給固定航線
+
+
+def deals_due(data, today, left):
+    if not DEALS or str(today) < DEALS["start"] or today.weekday() not in DEALS["weekdays"]:
+        return False
+    if data.get("deals", {}).get("checked") == str(today):
+        return False
+    if left < DEALS_RESERVE:
+        print("額度不多，這次先不查特價")
+        return False
+    return True
+
+
+def query_deals(key):
+    """Google 航班特價：從出發機場飛往各地、比平常便宜的來回票，一次最多約 30 筆。"""
+    res = http_json(API, {"engine": "google_flights_deals", "departure_id": DEALS["from"],
+                          "currency": "TWD", "gl": "tw", "hl": "zh-tw", "api_key": key})
+    check_error(res)
+    keep = ("name", "country", "price", "average_price", "discount_percentage", "outbound_date",
+            "return_date", "arrival_airport_code", "stops", "airline", "flight_duration", "flight_link")
+    return [{k: x.get(k) for k in keep} for x in res.get("deals", []) if x.get("price")]
+
+
+def save_deals(data, items, today):
+    data["deals"] = {"checked": str(today), "from": DEALS["from"], "items": items}
+    log = data.setdefault("deals_log", [])
+    log.append([str(today), [[x["name"], x["price"], x["outbound_date"], x["return_date"]] for x in items]])
+    del log[:-DEALS_KEEP]
+
+
 def update_best(route_data, today):
     live = [(t["price"], dep) for dep, t in route_data["trips"].items()
             if t["price"] and dep > str(today)]
@@ -699,7 +743,9 @@ def main():
     today = now.date()
     data = load()
     use = estimate(data, today)
-    print(f"航線：{'、'.join(r['name'] for r in ROUTES.values())}，每月大約要查 {use} 次")
+    use += round(len(DEALS["weekdays"]) * 52 / 12) if DEALS else 0
+    print(f"航線：{'、'.join(r['name'] for r in ROUTES.values())}，每月大約要查 {use} 次"
+          + ("（含特價查詢）" if DEALS else ""))
     if use > 250:
         print("注意：超過免費方案每月 250 次，有些更新日會查不完")
     if CHANGED or not data.get("holidays"):
@@ -816,6 +862,12 @@ def main():
                     print(f"  核對 {t['date']}：{t['on']} 單日查詢 {one}，這次月曆 {got[t['date']]}")
             checkpoint(j["route"])
 
+    if deals_due(data, today, left - st["used"]):
+        got = attempt("特價查詢", lambda: query_deals(key))
+        if got is not None:
+            save_deals(data, got, today)
+            print(f"完成：特價查詢，{len(got)} 筆")
+            checkpoint(next(iter(ROUTES)))
     run_times()
     jobs = build_jobs(data, today)
     held = [rd.get("hold") for rd in data["routes"].values()]
@@ -835,6 +887,10 @@ def main():
     data.pop("spent", None)
     if today.day in (1, 15) or not data.get("holidays"):
         refresh_holidays(data)                  # 政府公布新年度日曆後自動更新
+    if DEALS:
+        data["deals_plan"] = {"from": DEALS["from"], "start": DEALS["start"], "weekdays": DEALS["weekdays"]}
+    else:
+        data.pop("deals_plan", None)
     data.update(errors=errors[:5], left=left, year=YEAR, promos=promo_list(),
                 last_run=now.isoformat(timespec="minutes"),
                 horizon=str(today + dt.timedelta(days=HORIZON_DAYS)))
