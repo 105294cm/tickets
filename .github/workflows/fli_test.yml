@@ -5,10 +5,17 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        src: ["flights", "git+https://github.com/punitarani/fli.git"]
+        noloc: ["", "1"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -q flights
+      - run: pip install -q "${{ matrix.src }}"
       - run: python tools/fli_test.py
+        env:
+          NOLOC: ${{ matrix.noloc }}
