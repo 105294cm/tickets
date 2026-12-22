@@ -156,7 +156,7 @@ const HOL0=[["元旦","2027-01-01","2027-01-03"],["春節","2027-02-04","2027-02
 const holiday=(dep,ret)=>((data?.holidays||HOL0).find(h=>h[1]<=ret&&h[2]>=dep)||[])[0];
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 // 瀏覽器常會留著舊版網頁：和線上的檔案比對，不同就重新載入一次
-const VERSION="2026-12-21f";
+const VERSION="2026-12-22a";
 fetch(location.pathname+"?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(t=>{
   const m=t.match(/const VERSION="([^"]+)"/);
   if(m&&m[1]!==VERSION&&!location.search.includes(m[1]))location.replace(location.pathname+"?v="+m[1]);
@@ -309,12 +309,10 @@ function recordLow(){
   return Object.entries(tripMap(cur,sel)).map(([dep,t])=>({dep,est:t.est,m:minOf(t)})).filter(x=>x.m).sort((a,b)=>a.m[0]-b.m[0]||(a.m[2]||0)-(b.m[2]||0)||(a.m[1]<b.m[1]?-1:1))[0];
 }
 
-// Google 價格洞察：西雅圖每個日期都有；首爾、新加坡每季用一個日期當例子
+// Google 價格洞察：只顯示每個日期各自查到的（目前只有西雅圖這種逐日查價的航線）
 function gInfo(key,dep){
-  const r=data.routes[key],t=r.trips[dep];
-  if(t?.gi?.range)return{...t.gi,date:dep,exact:true};
-  const g=r.to===r.back_from?r.times?.[season(dep)]?.gi:null;
-  return g?.range?{...g,exact:g.date===dep}:null;
+  const t=data.routes[key].trips[dep];
+  return t?.gi?.range?{...t.gi,date:dep,exact:true}:null;
 }
 function gLine(key,t){
   const g=gInfo(key,t.dep);if(!g)return null;

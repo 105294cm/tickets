@@ -427,8 +427,6 @@ def times_todo(data, today):
             elif (today.day in route["update_days"] and today.day != MEMBER_DAY
                   and (today - d(t["on"])).days >= (TIMES_REFRESH_DAYS if t["out"] else 3)):
                 stale.append((t["on"], key, sea, sample))
-            elif "gi" not in t and route["kind"] == "calendar" and today.day != MEMBER_DAY:
-                stale.append(("", key, sea, sample, "gi"))     # 舊資料沒有價格洞察，補查一次
     return new + [x[1:] for x in sorted(stale)[:1]]
 
 
