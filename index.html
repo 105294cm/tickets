@@ -156,7 +156,7 @@ const HOL0=[["元旦","2027-01-01","2027-01-03"],["春節","2027-02-04","2027-02
 const holiday=(dep,ret)=>((data?.holidays||HOL0).find(h=>h[1]<=ret&&h[2]>=dep)||[])[0];
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 // 瀏覽器常會留著舊版網頁：和線上的檔案比對，不同就重新載入一次
-const VERSION="2026-12-22a";
+const VERSION="2026-12-23a";
 fetch(location.pathname+"?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(t=>{
   const m=t.match(/const VERSION="([^"]+)"/);
   if(m&&m[1]!==VERSION&&!location.search.includes(m[1]))location.replace(location.pathname+"?v="+m[1]);
@@ -445,8 +445,8 @@ let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>data&&d
   else if(age>14)notice(`票價已經 ${Math.floor(age)} 天沒有更新，到 GitHub 的 Actions 頁面查看執行記錄。`);
   else if(data.errors?.length)notice("最近一次更新有部分查詢失敗："+data.errors[0]);
   $("title").textContent=document.title=`${year()} 華航票價追蹤`;
-  const saved=store.get("route");
-  cur=keys().includes(saved)||saved==="deals"&&data.deals?saved:keys()[0];
+  // 打開網頁時先顯示驚喜特價；沒有特價資料時才顯示第一個城市
+  cur=data.deals||data.deals_plan?"deals":keys()[0];
   if(cur!=="deals")loadSel(cur);$("content").hidden=false;draw();
 })();
 </script>
