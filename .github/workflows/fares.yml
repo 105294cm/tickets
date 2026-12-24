@@ -33,13 +33,17 @@ jobs:
           SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
           TEST_NOTICE: ${{ inputs.test_notice }}
         run: python3 fetch_fares.py
+      - name: 看華航官網最低價（不用查詢次數）
+        if: ${{ !cancelled() && !inputs.test_notice }}
+        continue-on-error: true
+        run: python3 official.py
       - name: 存回 repo
         if: always()
         run: |
           [ -f data/fares.json ] || exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/fares.json
+          git add data
           git diff --cached --quiet && exit 0
           git commit -m "更新票價"
           git pull --rebase
@@ -49,7 +53,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [ -f "$RUNNER_TEMP/notice_body.md" ] || exit 0
-          gh issue create --repo "$GITHUB_REPOSITORY" \
-            --title "$(cat "$RUNNER_TEMP/notice_title.txt")" \
-            --body-file "$RUNNER_TEMP/notice_body.md"
+          for n in notice official; do
+            [ -f "$RUNNER_TEMP/${n}_body.md" ] || continue
+            gh issue create --repo "$GITHUB_REPOSITORY" \
+              --title "$(cat "$RUNNER_TEMP/${n}_title.txt")" \
+              --body-file "$RUNNER_TEMP/${n}_body.md"
+          done

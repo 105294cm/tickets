@@ -568,15 +568,15 @@ def write_notice(before, data, today):
         send_notice("；".join(title), lines)
 
 
-def send_notice(title, lines):
+def send_notice(title, lines, name="notice"):
     owner, _, repo = os.environ.get("GITHUB_REPOSITORY", "").partition("/")
     page = f"https://{owner}.github.io/{repo}/" if repo else ""
     body = ([f"@{owner}"] if owner else []) + ["", *lines, f"[打開票價網頁]({page})",
             "", "價格隨時會變動，下單前請到華航官網確認。"]
     folder = os.environ.get("RUNNER_TEMP", ".")
-    with open(os.path.join(folder, "notice_title.txt"), "w", encoding="utf-8") as f:
+    with open(os.path.join(folder, f"{name}_title.txt"), "w", encoding="utf-8") as f:
         f.write(title)
-    with open(os.path.join(folder, "notice_body.md"), "w", encoding="utf-8") as f:
+    with open(os.path.join(folder, f"{name}_body.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(body))
     print("通知：", title)
 
@@ -909,7 +909,7 @@ def main():
     jobs = build_jobs(data, today)
     held = [rd.get("hold") for rd in data["routes"].values()]
     todo = due_jobs(jobs, data, today, left - st["used"])
-    changed = renewed or CHANGED or held != [rd.get("hold") for rd in data["routes"].values()]
+    changed = renewed or CHANGED or data.get("promos") != promo_list() or held != [rd.get("hold") for rd in data["routes"].values()]
     room = cap - st["used"]
     print(f"今天要查 {len(todo)} 次" + (f"，這次先做 {room} 次" if len(todo) > room else ""))
     run_prices(todo)

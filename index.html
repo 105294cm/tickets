@@ -156,7 +156,7 @@ const HOL0=[["元旦","2027-01-01","2027-01-03"],["春節","2027-02-04","2027-02
 const holiday=(dep,ret)=>((data?.holidays||HOL0).find(h=>h[1]<=ret&&h[2]>=dep)||[])[0];
 const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 // 瀏覽器常會留著舊版網頁：和線上的檔案比對，不同就重新載入一次
-const VERSION="2026-12-23a";
+const VERSION="2026-12-24a";
 fetch(location.pathname+"?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(t=>{
   const m=t.match(/const VERSION="([^"]+)"/);
   if(m&&m[1]!==VERSION&&!location.search.includes(m[1]))location.replace(location.pathname+"?v="+m[1]);
@@ -209,10 +209,9 @@ const lowest=list=>list.filter(t=>t.price).reduce((a,b)=>!a||b.price<a.price?b:a
 // 用網址重現同一組查詢；西雅圖是不同點進出，要用 Google 航班的行程代碼
 function googleLink(key,t){
   const r=data.routes[key];
-  if(r.to===r.back_from)return"https://www.google.com/travel/flights?hl=zh-TW&gl=TW&curr=TWD&q="+encodeURIComponent(`Flights from ${from(key)} to ${r.to} on ${t.dep} through ${t.ret} China Airlines nonstop`);
   const s=(f,b)=>[f<<3|2,b.length,...b],c=x=>[...x].map(ch=>ch.charCodeAt(0));
   const leg=(d,a,b)=>s(3,[...s(2,c(d)),40,0,...s(6,c("CI")),...s(13,[8,1,...s(2,c(a))]),...s(14,[8,1,...s(2,c(b))])]);
-  const bytes=[...leg(t.dep,from(key),r.to),...leg(t.ret,r.back_from,from(key)),64,1,72,1,152,1,3];
+  const bytes=[...leg(t.dep,from(key),r.to),...leg(t.ret,r.back_from,from(key)),64,1,72,1,152,1,r.to===r.back_from?1:3];   // 1 來回、3 去回不同機場
   return"https://www.google.com/travel/flights/search?hl=zh-TW&gl=TW&curr=TWD&tfs="+btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 }
 
@@ -290,7 +289,7 @@ function draw(){
 }
 
 // 某一天是不是在促銷檔期內
-const promoOn=day=>(data.promos||[]).find(p=>p.from<=day&&day<=p.to);
+const promoOn=day=>(data.promos||[]).filter(p=>p.from<=day&&day<=p.to).sort((a,b)=>a.est-b.est)[0];   // 確定的檔期優先於往年推估的
 const during=day=>{const p=promoOn(day);return p?`（${p.est?"往年"+p.name+"檔期":p.name+(p.from===p.to?"":"期間")}）`:""};
 function nextPromo(){
   const now=promoOn(today);if(now)return now.est?`現在是往年${now.name}的檔期`:`${now.name}進行中`+(now.to>today?`，到 ${md(now.to)}`:"，今天截止");
