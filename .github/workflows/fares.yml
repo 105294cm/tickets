@@ -2,16 +2,20 @@ name: 更新華航票價
 
 on:
   schedule:
-    # 每天都會檢查，但只有 fetch_fares.py 裡 update_days 的日子才會查票價
-    # 免費方案每小時最多 50 次，所以隔 90 分鐘跑第二批
-    - cron: "17 22 * * *"   # 台灣時間 06:17
-    - cron: "47 23 * * *"   # 台灣時間 07:47
-    - cron: "17 3 16 * *"   # 每月 16 日會員日，台灣時間 11:17
-    - cron: "47 4 16 * *"   # 每月 16 日會員日，台灣時間 12:47
+    # 華航官網一天看 4 次（不用查詢次數）；票價每天中午抽查，因為促銷常在早上 10 點開賣
+    - cron: "17 22 * * *"   # 台灣時間 06:17，看官網
+    - cron: "17 4 * * *"    # 台灣時間 12:17，看官網、抽查票價
+    - cron: "47 5 * * *"    # 台灣時間 13:47，中午沒跑完或漏跑時補做
+    - cron: "17 9 * * *"    # 台灣時間 17:17，看官網
+    - cron: "17 13 * * *"   # 台灣時間 21:17，看官網
   workflow_dispatch:        # 也可以手動按 Run workflow
     inputs:
       test_notice:
         description: 只寄一則測試通知，不查票價
+        type: boolean
+        default: false
+      deals_now:
+        description: 現在就更新驚喜特價（用 1 次查詢）
         type: boolean
         default: false
 
@@ -28,15 +32,17 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: 抓票價
+      - name: 看華航官網（不用查詢次數）
+        if: ${{ !inputs.test_notice && github.event.schedule != '47 5 * * *' }}
+        continue-on-error: true
+        run: python3 official.py
+      - name: 查票價
         env:
           SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
           TEST_NOTICE: ${{ inputs.test_notice }}
+          DEALS_NOW: ${{ inputs.deals_now }}
+          CRON: ${{ github.event.schedule }}
         run: python3 fetch_fares.py
-      - name: 看華航官網最低價（不用查詢次數）
-        if: ${{ !cancelled() && !inputs.test_notice }}
-        continue-on-error: true
-        run: python3 official.py
       - name: 存回 repo
         if: always()
         run: |
